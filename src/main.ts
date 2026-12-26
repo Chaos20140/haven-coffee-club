@@ -2,11 +2,11 @@ import "./style.css";
 import path from "./path.json";
 import { FrameStore } from "./frameStore";
 import { DRINKS } from "./content";
+import { coverRect, createIntro, SIGN, type Format } from "./intro";
 import { createOverlays } from "./overlays";
 import { createSeatView, type SeatView } from "./seatView";
 import { at, coverFov, cropAt, FRAME_COUNT, lookFreedom, progressOfDrink, progressOfScene, SCENES, smoothstep, STILLS, TOTAL_SCREENS, type SceneId } from "./timeline";
 
-type Format = "quer" | "hoch";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const track = $("track");
 const stage = $("stage");
@@ -43,6 +43,11 @@ let labelled = ""; // was gerade im Textfeld steht
 let width = 0;
 let height = 0;
 let crop = 0.5; // siehe cropAt()
+let intro: ReturnType<typeof createIntro> | null = null;
+
+/** So viele Bilder müssen da sein, damit der Weg hinein flüssig aussieht. Der Rest lädt unterwegs nach. */
+const ENOUGH = 0.3;
+const readyToWalk = () => Math.min(store.loaded / (stills() ? 1 : ENOUGH), 1);
 
 const overlays = createOverlays(stage, $("nav"), $("tools"), base, {
   toScene: (scene) => jump(progressOfScene(scene)),
@@ -78,8 +83,12 @@ function openStore(next: Format): void {
     onChange: () => { dirty = true; },
   });
   store.focus(Math.round(at(shown).frame));
-  store.start();
-  void loadStations(next);
+  const opened = store;
+  void (intro?.ready ?? Promise.resolve()).then(() => {
+    if (opened !== store) return; // inzwischen gedreht
+    opened.start();
+    void loadStations(next);
+  });
   labelled = "";
 }
 
@@ -210,7 +219,8 @@ function startSeat(): void {
 
 function label(scene: SceneId, canLook: boolean): void {
   const t = overlays.t();
-  readout.textContent = store.busy ? `${t.loading} ${Math.floor(store.loaded * 100)}\u202f%` : "";
+  const share = readyToWalk();
+  readout.textContent = store.busy && share < 1 ? `${t.loading} ${Math.floor(share * 100)}\u202f%` : "";
   const key = `${scene}${canLook}${overlays.drink}`;
   if (key === labelled) return;
   labelled = key;
@@ -267,6 +277,7 @@ let still = 0;
 function tick(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  intro?.update(now, readyToWalk());
   if (trip) {
     const t = Math.min((now - trip.start) / trip.ms, 1);
     const p = trip.from + (trip.to - trip.from) * smoothstep(0, 1, t);
@@ -328,6 +339,30 @@ history.scrollRestoration = "manual";
 try {
   target = shown = Math.min(Math.max(Number(sessionStorage.getItem(PLACE)) || 0, 0), 1);
 } catch { /* Speicher gesperrt: dann eben von vorn */ }
+
+/** Das Intro läuft nur am Eingang. Wer mitten im Laden neu lädt, macht dort weiter. */
+const AT_DOOR = 0.002;
+function startIntro(): void {
+  const root = $("intro");
+  if (target > AT_DOOR) return root.remove();
+  const page = [document.querySelector("header")!, track];
+  for (const e of page) e.inert = true;
+  const { loading, skip } = overlays.t();
+  intro = createIntro(root, {
+    base,
+    format: innerHeight > innerWidth ? "hoch" : "quer",
+    still: stills(),
+    calm: calm.matches,
+    words: { loading, skip },
+    sign: () => target > AT_DOOR ? null : coverRect(stage.getBoundingClientRect(), path.size[format] as [number, number], SIGN[format], cropAt(0)),
+    onDone() {
+      for (const e of page) e.inert = false;
+      intro = null;
+      dirty = true;
+    },
+  });
+}
+startIntro();
 addEventListener("pagehide", () => {
   try { sessionStorage.setItem(PLACE, String(target)); } catch { /* dito */ }
 });

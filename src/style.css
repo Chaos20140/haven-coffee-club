@@ -118,6 +118,32 @@ button[aria-current] { background: var(--creme); color: var(--nacht); font-weigh
 .caption #readout { margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .caption :is(#note, #readout):empty { display: none; }
 
+/* ---- Intro: Video, Ladebalken, Überspringen (intro.ts) ---- */
+#intro { position: fixed; inset: 0; z-index: 5; overflow: hidden; touch-action: none; }
+#intro.leaving { pointer-events: none; }
+@media (scripting: none) { #intro { display: none; } }
+.curtain { position: absolute; inset: 0; background: var(--nacht); }
+.curtain :is(video, img) { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.loading {
+  position: absolute;
+  inset: auto 0 0;
+  padding: 120px 24px calc(34px + env(safe-area-inset-bottom));
+  background: linear-gradient(180deg, rgb(30 7 8 / 0%), rgb(30 7 8 / 78%) 62%, rgb(30 7 8 / 92%));
+  text-align: center;
+}
+.bar { width: min(360px, 100%); height: 4px; margin: 0 auto; overflow: hidden; border-radius: 2px; background: rgb(253 233 173 / 28%); }
+.bar i { display: block; height: 100%; border-radius: inherit; background: var(--creme); transform: scaleX(0); transform-origin: left; }
+.percent { min-height: 1.45em; margin: 12px 0 0; font-size: 15px; line-height: 1.45; font-variant-numeric: tabular-nums; }
+button.skip {
+  position: absolute;
+  top: calc(14px + env(safe-area-inset-top));
+  right: var(--rechts);
+  padding: 0 16px;
+  background: rgb(30 7 8 / 72%);
+}
+@media (hover: hover) { button.skip:not([aria-current]):hover { background: var(--nacht); } }
+#intro .mark { position: absolute; left: 0; top: 0; height: auto; transform-origin: 0 50%; }
+
 /* ---- Ebenen über den Stationen. --bild-… ist die Lage des ganzen Bildes auf der Bühne (main.ts). ---- */
 
 .layer { position: absolute; inset: 0; opacity: 0; visibility: hidden; }

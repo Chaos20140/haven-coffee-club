@@ -13,6 +13,10 @@ Rundgang durch ein Café in Paris, das noch im Bau ist: Wer scrollt, geht hinein
 
 Texte, Getränke und Preise stehen in `src/content.ts`.
 
+## Intro
+
+Am Eingang läuft das Ende des Werbevideos (stumm, `public/intro`), der Balken zeigt den echten Ladestand. Danach fliegt der Schriftzug zum Leuchtschild. „Überspringen“ und Escape gehen immer. Wer mitten im Laden neu lädt, sieht kein Intro. Bei „Bewegung reduzieren“, im Datensparmodus oder wenn der Browser kein Video startet, steht dort das letzte Bild. Code: `src/intro.ts`.
+
 ## Eine Seite, passend für jedes Gerät
 
 | Gerät | Bilder | Bedienung |

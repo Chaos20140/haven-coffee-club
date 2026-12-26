@@ -42,7 +42,7 @@ type Texts = {
   ingredients: string; allergens: string; price: string; soon: string; take: string; takeNote: string;
   walk: [string, string]; seated: (drink: string) => [string, string];
   club: [string, string]; follow: string; share: string; copied: string; shareText: string; address: string;
-  calm: string; saving: string; loading: string;
+  calm: string; saving: string; loading: string; skip: string;
 };
 
 export const TEXTS: Record<Language, Texts> = {
@@ -58,7 +58,7 @@ export const TEXTS: Record<Language, Texts> = {
     seated: (d) => ["Votre table", `Votre ${d} est servi. Faites glisser l’image pour regarder autour de vous.`],
     club: ["Votre table est presque prête.", "Suivez-nous pour connaître la date d’ouverture."],
     follow: "Suivre sur Instagram", share: "Inviter quelqu’un", copied: "Lien copié", shareText: "On se retrouve chez Haven\u202f?", address: "Adresse et horaires\u202f: bientôt ici.",
-    calm: "«\u202fRéduire les animations\u202f» est activé\u202f: vous voyez des images fixes.", saving: "L’économie de données est activée\u202f: vous voyez des images fixes.", loading: "Chargement",
+    calm: "«\u202fRéduire les animations\u202f» est activé\u202f: vous voyez des images fixes.", saving: "L’économie de données est activée\u202f: vous voyez des images fixes.", loading: "Chargement", skip: "Passer",
   },
   en: {
     page: "Haven Coffee Club, opening soon in Paris", preview: "Preview", previewNote: "The café is still being built. This is how it will look.", language: "Language", stations: "Stops",
@@ -72,7 +72,7 @@ export const TEXTS: Record<Language, Texts> = {
     seated: (d) => ["Your table", `Your ${d} is here. Drag the picture to look around.`],
     club: ["Your table is almost ready.", "Follow us to hear when we open."],
     follow: "Follow on Instagram", share: "Invite someone", copied: "Link copied", shareText: "Meet me at Haven?", address: "Address and opening hours: coming soon.",
-    calm: "“Reduce motion” is on, so you see still pictures.", saving: "Data saver is on, so you see still pictures.", loading: "Loading",
+    calm: "“Reduce motion” is on, so you see still pictures.", saving: "Data saver is on, so you see still pictures.", loading: "Loading", skip: "Skip",
   },
   de: {
     page: "Haven Coffee Club, bald in Paris", preview: "Vorschau", previewNote: "Das Café ist noch im Bau. So wird es aussehen.", language: "Sprache", stations: "Stationen",
@@ -86,7 +86,7 @@ export const TEXTS: Record<Language, Texts> = {
     seated: (d) => ["Dein Platz", `Dein ${d} steht schon da. Zieh das Bild zur Seite und sieh dich um.`],
     club: ["Dein Tisch ist fast fertig.", "Folge uns, dann erfährst du, wann wir öffnen."],
     follow: "Auf Instagram folgen", share: "Jemanden einladen", copied: "Link kopiert", shareText: "Treffen wir uns im Haven?", address: "Adresse und Öffnungszeiten folgen hier.",
-    calm: "„Bewegung reduzieren“ ist an, deshalb siehst du Standbilder.", saving: "Der Datensparmodus ist an, deshalb siehst du Standbilder.", loading: "Lädt",
+    calm: "„Bewegung reduzieren“ ist an, deshalb siehst du Standbilder.", saving: "Der Datensparmodus ist an, deshalb siehst du Standbilder.", loading: "Lädt", skip: "Überspringen",
   },
 };
 

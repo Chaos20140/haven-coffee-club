@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 
 const csp =
-  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; connect-src 'self'; base-uri 'none'; form-action 'none'";
+  "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
 
 // GitHub Pages kann keine eigenen Header senden, deshalb steht die Regel zusätzlich in der fertigen Seite.
 const cspInPage: Plugin = {
