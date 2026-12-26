@@ -310,6 +310,11 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
   .board button { font-size: 13px; }
 }
 
+/* Flache Fenster: Der Text endet links vom Becher, der am Platz knapp links der Mitte steht. */
+@media (max-height: 600px) and (orientation: landscape) {
+  .caption { right: auto; max-width: min(var(--breit, 400px), calc(50vw - max(14vh, 8vw) - var(--links) - 8px)); }
+}
+
 /* Handy quer: Höhe ist knapp, deshalb eine schmale Leiste oben und ein flacher Text unten. */
 @media (max-height: 480px) and (orientation: landscape) {
   :root { --rand: 14px; --leiste: 48px; }
@@ -317,7 +322,7 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
   .brand { width: auto; padding: 0; }
   .brand img { height: 16px; }
   #nav { width: auto; margin: 0; }
-  .caption { max-width: 300px; right: auto; padding: 10px 14px; }
+  .caption { --breit: 300px; padding: 10px 14px; }
   .caption h1 { font-size: 18px; margin-bottom: 2px; }
   .caption p { font-size: 14px; line-height: 1.35; }
   .caption #note { display: none; }
