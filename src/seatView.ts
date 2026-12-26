@@ -10,7 +10,7 @@ export type SeatView = {
 
 // Dieselben Blickrichtungen wie render_seat() in blender/render_blockout.py.
 /** Platz des Bechers auf dem Tisch, von den Augen aus in Metern: rechts, unten, vorne. */
-const CUP = { right: -0.1, down: 0.41, ahead: 0.68, height: 0.16, aspect: 754 / 1061 };
+const CUP = { right: -0.03, down: 0.41, ahead: 0.74, height: 0.16, aspect: 754 / 1061 };
 const FACES = [
   ["vorne", 0, 0], ["rechts", 90, 0], ["hinten", 180, 0],
   ["links", -90, 0], ["oben", 0, 90], ["unten", 0, -90],
