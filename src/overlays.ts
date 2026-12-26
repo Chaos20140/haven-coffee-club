@@ -151,6 +151,7 @@ export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTML
 
   function translate(): void {
     document.documentElement.lang = language;
+    document.title = t().page;
     select.setAttribute("aria-label", t().language);
     nav.setAttribute("aria-label", t().stations);
     for (const fill of texts) fill();
