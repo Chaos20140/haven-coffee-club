@@ -1,0 +1,139 @@
+@font-face {
+  font-family: "Archivo";
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --creme: #fde9ad;
+  --nacht: #1e0708;
+  --rand: 24px; /* Abstand zum Bildrand, je Gerät */
+  --leiste: 64px; /* Höhe der Kopfzeile, je Gerät */
+  --kopf: calc(var(--leiste) + env(safe-area-inset-top, 0px));
+  --links: max(var(--rand), env(safe-area-inset-left));
+  --rechts: max(var(--rand), env(safe-area-inset-right));
+  color-scheme: dark;
+  font-family: "Archivo", system-ui, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+
+main { margin-top: var(--kopf); }
+
+body { margin: 0; background: var(--nacht); color: var(--creme); }
+
+#stage {
+  /* Die Kopfzeile liegt nicht auf dem Bild, sonst verdeckt sie den Schriftzug über dem Eingang. */
+  position: sticky;
+  top: var(--kopf);
+  height: calc(100vh - var(--kopf));
+  height: calc(100lvh - var(--kopf));
+  overflow: hidden;
+  /* Senkrecht wischen scrollt weiter, waagerecht wischen dreht den Blick. */
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+#stage.look { cursor: grab; }
+#stage.look:active { cursor: grabbing; }
+
+canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+canvas[hidden] { display: none; }
+
+header {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 2;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  align-content: center;
+  gap: 0 16px;
+  height: var(--kopf);
+  padding: env(safe-area-inset-top) var(--rechts) 0 var(--links);
+  background: var(--nacht);
+}
+
+.brand { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 14px; }
+.brand img { display: block; height: 20px; width: auto; }
+
+#nav { display: flex; gap: 4px; }
+
+button {
+  min-height: 44px;
+  min-width: 44px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 16px;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+@media (hover: hover) { button:not([aria-current]):hover { background: rgb(253 233 173 / 14%); } }
+button[aria-current] { background: var(--creme); color: var(--nacht); font-weight: 600; }
+:focus-visible { outline: 2px solid var(--creme); outline-offset: 2px; }
+
+.caption {
+  position: absolute;
+  left: var(--links);
+  bottom: 24px;
+  /* lvh minus svh: So bleibt der Text auch über einer sichtbaren Adressleiste lesbar. */
+  bottom: calc(var(--rand) + 100lvh - 100svh + env(safe-area-inset-bottom));
+  width: max-content;
+  max-width: min(400px, calc(100% - var(--links) - var(--rechts)));
+  padding: 18px 20px;
+  border-radius: 8px;
+  background: rgb(30 7 8 / 86%);
+  pointer-events: none;
+}
+
+.caption h1 { margin: 0 0 6px; font-size: 26px; font-weight: 650; line-height: 1.15; text-wrap: balance; }
+.caption p { margin: 0; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
+.caption #note { margin-top: 10px; font-size: 15px; }
+.caption #readout { margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
+.caption :is(#note, #readout):empty { display: none; }
+
+/* Tablet: mehr Platz und größere Schrift, man hält es weiter weg als ein Handy. */
+@media (min-width: 700px) and (min-height: 600px) and (pointer: coarse) {
+  :root { --rand: 28px; --leiste: 72px; }
+  .brand img { height: 22px; }
+  .brand { font-size: 16px; }
+  button { font-size: 18px; }
+  .caption { max-width: 440px; padding: 22px 24px; }
+  .caption h1 { font-size: 30px; }
+  .caption p { font-size: 19px; }
+}
+
+/* Handy hochkant: Stationen als volle Zeile, gut mit dem Daumen zu treffen. */
+@media (max-width: 640px) {
+  :root { --rand: 16px; --leiste: 84px; }
+  .brand { padding: 4px 0 6px; }
+  .brand { width: 100%; justify-content: space-between; }
+  #nav { width: calc(100% + 16px); margin: 0 -8px; justify-content: space-between; gap: 0; }
+  button { padding: 0 8px; font-size: 15px; }
+  .caption { width: auto; right: var(--rechts); max-width: none; padding: 14px 16px; }
+  .caption h1 { font-size: 22px; }
+  .caption p { font-size: 16px; }
+}
+
+/* Handy quer: Höhe ist knapp, deshalb eine schmale Leiste oben und ein flacher Text unten. */
+@media (max-height: 480px) and (orientation: landscape) {
+  :root { --rand: 14px; --leiste: 48px; }
+  header { flex-wrap: nowrap; }
+  .brand { width: auto; padding: 0; }
+  .brand img { height: 16px; }
+  #nav { width: auto; margin: 0; }
+  .caption { max-width: 300px; right: auto; padding: 10px 14px; }
+  .caption h1 { font-size: 18px; margin-bottom: 2px; }
+  .caption p { font-size: 14px; line-height: 1.35; }
+  .caption #note { display: none; }
+}
