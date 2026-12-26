@@ -47,7 +47,7 @@ type Texts = {
 
 export const TEXTS: Record<Language, Texts> = {
   fr: {
-    page: "Haven Coffee Club, bientôt à Paris", preview: "Aperçu", previewNote: "Aperçu\u202f: le café est encore en travaux, la visite aussi.", language: "Langue", stations: "Étapes",
+    page: "Haven Coffee Club, bientôt à Paris", preview: "Aperçu", previewNote: "Le café est encore en travaux. Voici à quoi il ressemblera.", language: "Langue", stations: "Étapes",
     nav: ["Entrée", "Carte", "Boissons", "Table", "Club"],
     film: "Visite du café, de l’entrée jusqu’à votre table", seat: "Vue à 360° depuis votre table. Tournez avec la souris, le doigt ou les flèches gauche et droite.",
     entrance: ["Not far from Haven.", "Pas loin de Haven. Bientôt à Paris. Faites défiler pour entrer."],
@@ -61,7 +61,7 @@ export const TEXTS: Record<Language, Texts> = {
     calm: "«\u202fRéduire les animations\u202f» est activé\u202f: vous voyez des images fixes.", saving: "L’économie de données est activée\u202f: vous voyez des images fixes.", loading: "Chargement",
   },
   en: {
-    page: "Haven Coffee Club, opening soon in Paris", preview: "Preview", previewNote: "Preview: the café is still being built, and so is this tour.", language: "Language", stations: "Stops",
+    page: "Haven Coffee Club, opening soon in Paris", preview: "Preview", previewNote: "The café is still being built. This is how it will look.", language: "Language", stations: "Stops",
     nav: ["Entrance", "Menu", "Drinks", "Table", "Club"],
     film: "A walk through the café, from the entrance to your table", seat: "360° view from your table. Turn with the mouse, a finger or the left and right arrow keys.",
     entrance: ["Not far from Haven.", "Opening soon in Paris. Scroll to step inside."],
@@ -75,7 +75,7 @@ export const TEXTS: Record<Language, Texts> = {
     calm: "“Reduce motion” is on, so you see still pictures.", saving: "Data saver is on, so you see still pictures.", loading: "Loading",
   },
   de: {
-    page: "Haven Coffee Club, bald in Paris", preview: "Vorschau", previewNote: "Vorschau: Das Café ist noch im Bau, der Rundgang auch.", language: "Sprache", stations: "Stationen",
+    page: "Haven Coffee Club, bald in Paris", preview: "Vorschau", previewNote: "Das Café ist noch im Bau. So wird es aussehen.", language: "Sprache", stations: "Stationen",
     nav: ["Eingang", "Karte", "Getränke", "Platz", "Club"],
     film: "Rundgang durch das Café, vom Eingang bis zu deinem Platz", seat: "Rundumblick von deinem Platz. Drehen mit Maus, Finger oder den Pfeiltasten links und rechts.",
     entrance: ["Not far from Haven.", "Bald in Paris. Scrolle, um hineinzugehen."],

@@ -6,7 +6,7 @@ export type SceneId = 1 | 2 | 3 | 4 | 5;
 export type Look = { yaw: number; pitch: number; wide: number };
 /**
  * seat ist nur am Sitzplatz gesetzt, t läuft dort von 0 bis 1.
- * real blendet an den Stationen vom Rohmodell (0) zum fertigen Bild (1) über.
+ * real blendet an den Stationen vom Bild der Fahrt (0) zum schärferen Stationsbild (1) über.
  * drink ist die Nummer des Getränks, das gerade auf der Theke steht.
  */
 export type State = { scene: SceneId; frame: number; real: number; drink: number | null; seat: (Look & { t: number }) | null };

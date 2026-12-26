@@ -2,7 +2,7 @@
 
 Rundgang durch ein Café in Paris, das noch im Bau ist: Wer scrollt, geht hinein, sieht die Karte und setzt sich.
 
-**Stand:** Vorschau. Preise, Rezepte, Adresse und Öffnungszeiten fehlen noch und sind so gekennzeichnet.
+**Stand:** Der Rundgang ist fertig gerendert. Preise, Rezepte, Allergene, Adresse und Öffnungszeiten fehlen noch und sind auf der Seite so gekennzeichnet.
 
 ## Was Gäste hier tun können
 
