@@ -2,7 +2,16 @@
 
 Rundgang durch ein Café in Paris, das noch im Bau ist: Wer scrollt, geht hinein, sieht die Karte und setzt sich.
 
-**Stand:** Vorschau. Die Fahrt ist noch das Rohmodell, an den fünf Stationen liegen fertige Bilder.
+**Stand:** Vorschau. Preise, Rezepte, Adresse und Öffnungszeiten fehlen noch und sind so gekennzeichnet.
+
+## Was Gäste hier tun können
+
+- hineingehen und sich umsehen, die Karte lesen
+- eins von drei Getränken wählen, es steht danach auf dem eigenen Tisch
+- dem Café auf Instagram folgen oder jemanden einladen
+- alles auf Französisch, Englisch oder Deutsch
+
+Texte, Getränke und Preise stehen in `src/content.ts`.
 
 ## Eine Seite, passend für jedes Gerät
 

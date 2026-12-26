@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { at, coverFov, cropAt, lookFreedom, progressOfScene, SCENES, STILLS, TOTAL_SCREENS } from "./timeline";
+import { DRINKS } from "./content";
+import { at, coverFov, cropAt, lookFreedom, progressOfDrink, progressOfScene, SCENES, STILLS, TOTAL_SCREENS } from "./timeline";
 
 const steps = Array.from({ length: 2001 }, (_, i) => i / 2000);
 
@@ -51,9 +52,9 @@ describe("timeline", () => {
     const pixel = 1 / (TOTAL_SCREENS * 600);
     for (const s of SCENES) {
       for (const off of [-pixel, 0, pixel]) {
-        const state = at(progressOfScene(s.id) + off);
-        expect(state.scene).toBe(s.id);
-        if (s.id !== 1) expect(state.frame).toBe(STILLS[s.id]);
+        const state = at(progressOfScene(s) + off);
+        expect(state.scene).toBe(s);
+        if (s !== 1) expect(state.frame).toBe(STILLS[s]);
       }
     }
   });
@@ -67,7 +68,7 @@ describe("timeline", () => {
   });
 
   it("zeigt an jeder Station das fertige Bild, dazwischen die Fahrt", () => {
-    for (const s of SCENES) expect(at(progressOfScene(s.id)).real).toBe(1);
+    for (const s of SCENES) expect(at(progressOfScene(s)).real).toBe(1);
     expect(at(1).real).toBe(1);
     for (const s of steps.map(at)) {
       // Das fertige Bild passt nur, solange die Kamera genau an der Station steht.
@@ -89,8 +90,19 @@ describe("timeline", () => {
     }
   });
 
+  it("zeigt an der Theke alle Getränke nacheinander und springt gezielt zu jedem", () => {
+    const seen = steps.map(at).filter((s) => s.drink !== null).map((s) => s.drink!);
+    expect([...new Set(seen)]).toEqual(DRINKS.map((_, i) => i));
+    expect(seen).toEqual([...seen].sort((a, b) => a - b));
+    DRINKS.forEach((_, i) => {
+      const s = at(progressOfDrink(i));
+      expect([s.scene, s.drink, s.real]).toEqual([3, i, 1]);
+    });
+    expect(at(progressOfDrink(99)).drink).toBe(DRINKS.length - 1);
+  });
+
   it("hat für jede Szene ein Standbild", () => {
-    expect(SCENES.map((s) => STILLS[s.id])).toEqual([0, 105, 121, 210, 232]);
+    expect(SCENES.map((s) => STILLS[s])).toEqual([0, 105, 121, 210, 232]);
   });
 });
 

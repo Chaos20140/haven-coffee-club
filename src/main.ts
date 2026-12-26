@@ -1,8 +1,10 @@
 import "./style.css";
 import path from "./path.json";
 import { FrameStore } from "./frameStore";
+import { DRINKS } from "./content";
+import { createOverlays } from "./overlays";
 import { createSeatView, type SeatView } from "./seatView";
-import { at, coverFov, cropAt, FRAME_COUNT, lookFreedom, progressOfScene, SCENES, smoothstep, STILLS, TOTAL_SCREENS, type SceneId } from "./timeline";
+import { at, coverFov, cropAt, FRAME_COUNT, lookFreedom, progressOfDrink, progressOfScene, SCENES, smoothstep, STILLS, TOTAL_SCREENS, type SceneId } from "./timeline";
 
 type Format = "quer" | "hoch";
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -13,7 +15,6 @@ const seatCanvas = $<HTMLCanvasElement>("seat");
 const readout = $("readout");
 const title = $("title");
 const text = $("text");
-const nav = $("nav");
 const note = $("note");
 const ctx = film.getContext("2d", { alpha: false })!;
 const base = import.meta.env.BASE_URL;
@@ -42,6 +43,19 @@ let labelled = ""; // was gerade im Textfeld steht
 let width = 0;
 let height = 0;
 let crop = 0.5; // siehe cropAt()
+
+const overlays = createOverlays(stage, $("nav"), $("tools"), base, {
+  toScene: (scene) => jump(progressOfScene(scene)),
+  toDrink: (index) => jump(progressOfDrink(index)),
+  take(id) {
+    seat?.setCup(id);
+    travel(progressOfScene(4), 7000);
+  },
+  languageChanged() {
+    labelled = "";
+    dirty = true;
+  },
+});
 
 const wantedFormat = (): Format => (height > width ? "hoch" : "quer");
 
@@ -74,7 +88,7 @@ async function loadStations(next: Format): Promise<void> {
   for (const s of stations.values()) s.image.close();
   stations.clear();
   const here = at(shown).scene;
-  for (const { id } of [...SCENES].sort((a, b) => Math.abs(a.id - here) - Math.abs(b.id - here))) {
+  for (const id of [...SCENES].sort((a, b) => Math.abs(a - here) - Math.abs(b - here))) {
     try {
       const r = await fetch(`${base}stationen/${next}/${id}.webp`);
       if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) continue; // dann bleibt es beim Bild der Fahrt
@@ -100,6 +114,32 @@ function scrollToProgress(p: number): void {
   scrollTo({ top: startOfTrack() + p * (track.offsetHeight - stage.offsetHeight), behavior: "instant" });
 }
 
+/** Geht von selbst weiter, zum Beispiel mit dem Getränk zum Tisch. Jede eigene Eingabe hält an. */
+let trip: { from: number; to: number; start: number; ms: number } | null = null;
+function travel(to: number, ms: number): void {
+  if (stills()) return jump(to);
+  trip = { from: target, to, start: performance.now(), ms };
+}
+function jump(to: number): void {
+  trip = null;
+  scrollToProgress(to);
+}
+for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+  addEventListener(type, () => { trip = null; }, { passive: true, capture: true });
+}
+
+/** Wo das ganze Bild auf der Bühne liegt. Die Texte im Bild richten sich danach. */
+function placeLayers(): void {
+  const [w, h] = path.size[format] as [number, number];
+  const scale = Math.max(width / w, height / h);
+  const set = (name: string, px: number) => stage.style.setProperty(name, `${px.toFixed(1)}px`);
+  set("--bild-b", w * scale);
+  set("--bild-h", h * scale);
+  set("--bild-x", (width - w * scale) / 2);
+  set("--bild-y", (height - h * scale) / 2);
+  stage.dataset.format = format;
+}
+
 function layout(): void {
   const keep = target;
   width = stage.clientWidth;
@@ -112,6 +152,7 @@ function layout(): void {
   scrollToProgress(keep); // Szene behalten, wenn das Handy gedreht wird
   target = shown = keep;
   if (!store || wantedFormat() !== format) openStore(wantedFormat());
+  placeLayers();
   dirty = true;
 }
 
@@ -158,6 +199,7 @@ function startSeat(): void {
   };
   void createSeatView(seatCanvas, base, show).then((created) => {
     view = created;
+    view?.setCup(overlays.drink);
     // Nach einem Fehler später erneut versuchen, nach Entzug der Grafik meldet sich show().
     if (created) seatTries = Infinity;
     seatLoading = false;
@@ -166,25 +208,20 @@ function startSeat(): void {
   });
 }
 
-function hint(scene: SceneId): string {
-  if (calm.matches) return "Auf diesem Gerät ist „Bewegung reduzieren“ an. Du siehst Standbilder statt der Fahrt.";
-  if (saveData) return "Auf diesem Gerät ist der Datensparmodus an. Du siehst Standbilder statt der Fahrt.";
-  return scene === 1 ? "Vorschau: Unterwegs siehst du noch das graue Rohmodell, an den Stationen schon das fertige Bild." : "";
-}
-
 function label(scene: SceneId, canLook: boolean): void {
-  readout.textContent = store.busy ? `Lädt ${Math.floor(store.loaded * 100)} %` : "";
-  const key = `${scene}${canLook}`;
+  const t = overlays.t();
+  readout.textContent = store.busy ? `${t.loading} ${Math.floor(store.loaded * 100)}\u202f%` : "";
+  const key = `${scene}${canLook}${overlays.drink}`;
   if (key === labelled) return;
   labelled = key;
-  const s = SCENES[scene - 1]!;
-  title.textContent = s.title;
-  text.textContent = canLook ? "Zieh das Bild zur Seite und sieh dich um." : s.text;
-  note.textContent = hint(scene);
-  for (const b of nav.querySelectorAll("button")) {
-    if (Number(b.dataset.scene) === scene) b.setAttribute("aria-current", "true");
-    else b.removeAttribute("aria-current");
-  }
+  const drink = DRINKS.find((d) => d.id === overlays.drink)!.name;
+  const words = { 1: t.entrance, 2: t.menu, 3: ["", ""], 4: canLook ? t.seated(drink) : t.walk, 5: t.club }[scene];
+  title.textContent = words[0]!;
+  text.textContent = words[1]!;
+  note.textContent = calm.matches ? t.calm : saveData ? t.saving : scene === 1 ? t.previewNote : "";
+  stage.dataset.scene = String(scene); // An Theke und Spiegeln steht der Text im Bild statt im Kasten
+  film.setAttribute("aria-label", t.film);
+  seatCanvas.setAttribute("aria-label", t.seat);
 }
 
 function draw(resting: boolean): void {
@@ -212,13 +249,14 @@ function draw(resting: boolean): void {
   }
   seatCanvas.hidden = !showSeat;
   stage.classList.toggle("look", showSeat);
+  overlays.update(s, real);
   label(s.scene, showSeat);
 }
 
 /** Mit den Pfeiltasten umsehen, wer nicht ziehen kann. */
 addEventListener("keydown", (e) => {
   const step = { ArrowLeft: -12, ArrowRight: 12 }[e.key];
-  if (!step || !stage.classList.contains("look") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!step || e.target instanceof HTMLSelectElement || !stage.classList.contains("look") || e.altKey || e.ctrlKey || e.metaKey) return;
   drag.yaw += step;
   dirty = true;
   e.preventDefault();
@@ -229,6 +267,13 @@ let still = 0;
 function tick(now: number): void {
   const dt = Math.min((now - last) / 1000, 0.1);
   last = now;
+  if (trip) {
+    const t = Math.min((now - trip.start) / trip.ms, 1);
+    const p = trip.from + (trip.to - trip.from) * smoothstep(0, 1, t);
+    scrollToProgress(p);
+    target = p; // genauer als die auf ganze Pixel gerundete Scrollposition
+    if (t === 1) trip = null;
+  }
   const gap = target - shown;
   if (gap !== 0) {
     // Weite Sprünge (Leiste oben, Ziehen am Rollbalken) nicht im Zeitraffer abfahren.
@@ -246,18 +291,9 @@ function tick(now: number): void {
   requestAnimationFrame(tick);
 }
 
-for (const s of SCENES) {
-  const b = document.createElement("button");
-  b.type = "button";
-  b.textContent = s.name;
-  b.dataset.scene = String(s.id);
-  b.addEventListener("click", () => scrollToProgress(progressOfScene(s.id)));
-  nav.append(b);
-}
-
 let grab: { x: number; y: number; id: number } | null = null;
 stage.addEventListener("pointerdown", (e) => {
-  if (!stage.classList.contains("look") || (e.target as Element).closest("button")) return;
+  if (!stage.classList.contains("look") || (e.target as Element).closest("button, a")) return;
   grab = { x: e.clientX, y: e.clientY, id: e.pointerId };
   stage.setPointerCapture(e.pointerId);
 });
@@ -271,7 +307,7 @@ stage.addEventListener("pointermove", (e) => {
 });
 for (const type of ["pointerup", "pointercancel"] as const) stage.addEventListener(type, () => { grab = null; });
 
-addEventListener("scroll", () => { target = readScroll(); }, { passive: true });
+addEventListener("scroll", () => { if (!trip) target = readScroll(); }, { passive: true });
 addEventListener("resize", () => {
   // Die Bühne ist in lvh bemessen, die ein- und ausfahrende Adressleiste ändert sie also nicht.
   if (stage.clientWidth !== width || stage.clientHeight !== height) layout();

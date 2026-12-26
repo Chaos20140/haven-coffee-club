@@ -1,3 +1,4 @@
+import { DRINKS } from "./content";
 import path from "./path.json";
 
 export type SceneId = 1 | 2 | 3 | 4 | 5;
@@ -6,17 +7,12 @@ export type Look = { yaw: number; pitch: number; wide: number };
 /**
  * seat ist nur am Sitzplatz gesetzt, t läuft dort von 0 bis 1.
  * real blendet an den Stationen vom Rohmodell (0) zum fertigen Bild (1) über.
+ * drink ist die Nummer des Getränks, das gerade auf der Theke steht.
  */
-export type State = { scene: SceneId; frame: number; real: number; seat: (Look & { t: number }) | null };
+export type State = { scene: SceneId; frame: number; real: number; drink: number | null; seat: (Look & { t: number }) | null };
 
 export const FRAME_COUNT = path.count;
-export const SCENES: { id: SceneId; name: string; title: string; text: string }[] = [
-  { id: 1, name: "Eingang", title: "Not far from Haven.", text: "Scrolle, um hineinzugehen." },
-  { id: 2, name: "Karte", title: "Die Karte", text: "Getränke, Zutaten und Preise kommen hierher, sobald sie feststehen." },
-  { id: 3, name: "Theke", title: "An der Theke", text: "Hier gleiten später die Getränke von rechts herein." },
-  { id: 4, name: "Platz", title: "Dein Platz", text: "Durch den Gang zum letzten Tisch." },
-  { id: 5, name: "Spiegel", title: "Bis bald", text: "Hier kommen Club-Anmeldung, Adresse und Öffnungszeiten hin." },
-];
+export const SCENES: SceneId[] = [1, 2, 3, 4, 5];
 
 const first = (id: SceneId) => path.scenes[id - 1]!.first;
 const SEAT_FRAME = first(5) - 1;
@@ -26,6 +22,7 @@ const LAST = FRAME_COUNT - 1;
 export const STILLS: Record<SceneId, number> = { 1: 0, 2: first(3), 3: first(4), 4: SEAT_FRAME, 5: LAST };
 
 const SCREENS_PER_FRAME = 0.032;
+const DRINK_SCREENS = 1.1; // so lange bleibt jedes Getränk stehen
 const FADE = 0.15; // so viele Bildschirmhöhen dauert die Überblendung zum fertigen Bild
 type Segment = { from: number; to: number; length: number; scene?: SceneId; seat?: boolean };
 const move = (from: number, to: number): Segment => ({ from, to, length: (to - from) * SCREENS_PER_FRAME });
@@ -37,7 +34,7 @@ const SEGMENTS: Segment[] = [
   move(0, STILLS[2]),
   hold(STILLS[2], 2, 0.8),
   move(STILLS[2], STILLS[3]),
-  hold(STILLS[3], 3, 0.8),
+  hold(STILLS[3], 3, 2 * FADE + DRINKS.length * DRINK_SCREENS),
   move(STILLS[3], SEAT_FRAME),
   hold(SEAT_FRAME, 4, 3.8, true),
   move(first(5), LAST),
@@ -82,6 +79,8 @@ function realAt(s: Segment, done: number): number {
   return Math.min(fadeIn, s === SEGMENTS.at(-1) ? 1 : smoothstep(0, FADE, s.length - done));
 }
 
+const drinkAt = (done: number): number => Math.min(Math.max(Math.floor((done - FADE) / DRINK_SCREENS), 0), DRINKS.length - 1);
+
 export function at(progress: number): State {
   const p = Number.isFinite(progress) ? Math.min(Math.max(progress, 0), 1) : 0;
   let rest = p * TOTAL_SCREENS;
@@ -89,11 +88,11 @@ export function at(progress: number): State {
     if (rest < s.length) {
       const t = rest / s.length;
       const frame = s.from + (s.to - s.from) * t;
-      return { scene: s.scene ?? sceneOfFrame(frame), frame, real: realAt(s, rest), seat: s.seat ? { ...lookAt(t), t } : null };
+      return { scene: s.scene ?? sceneOfFrame(frame), frame, real: realAt(s, rest), drink: s.scene === 3 ? drinkAt(rest) : null, seat: s.seat ? { ...lookAt(t), t } : null };
     }
     rest -= s.length;
   }
-  return { scene: 5, frame: LAST, real: 1, seat: null };
+  return { scene: 5, frame: LAST, real: 1, drink: null, seat: null };
 }
 
 export function progressOfScene(scene: SceneId): number {
@@ -105,6 +104,10 @@ export function progressOfScene(scene: SceneId): number {
   const inside = target.seat ? target.length * 0.12 : 0.25;
   return (SEGMENTS.slice(0, index).reduce((sum, s) => sum + s.length, 0) + inside) / TOTAL_SCREENS;
 }
+
+/** Dorthin springen, wo dieses Getränk gerade hereingeglitten ist. */
+export const progressOfDrink = (index: number): number =>
+  progressOfScene(3) + (Math.min(Math.max(index, 0), DRINKS.length - 1) * DRINK_SCREENS) / TOTAL_SCREENS;
 
 /** Wie stark eigenes Umsehen am Sitzplatz wirkt: 0 an den Übergängen zum Film, sonst 1. */
 export const lookFreedom = (t: number): number => smoothstep(0, 0.1, t) * (1 - smoothstep(0.84, 0.93, t));

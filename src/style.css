@@ -1,7 +1,8 @@
 @font-face {
   font-family: "Archivo";
-  src: url("@fontsource-variable/archivo/files/archivo-latin-wght-normal.woff2") format("woff2");
+  src: url("@fontsource-variable/archivo/files/archivo-latin-wdth-normal.woff2") format("woff2");
   font-weight: 100 900;
+  font-stretch: 62% 125%;
   font-display: swap;
 }
 
@@ -59,12 +60,25 @@ header {
   background: var(--nacht);
 }
 
-.brand { display: flex; align-items: center; gap: 12px; margin: 0; font-size: 14px; }
+.brand { display: flex; align-items: center; gap: 14px; font-size: 14px; }
+#tools { display: flex; align-items: center; gap: 10px; }
+
+select {
+  min-height: 32px;
+  padding: 0 6px;
+  border: 1px solid rgb(253 233 173 / 45%);
+  border-radius: 6px;
+  background: var(--nacht);
+  color: inherit;
+  font: inherit;
+  font-size: 16px; /* darunter zoomt das iPhone beim Antippen hinein */
+  cursor: pointer;
+}
 .brand img { display: block; height: 20px; width: auto; }
 
 #nav { display: flex; gap: 4px; }
 
-button {
+button, a.main {
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
@@ -82,6 +96,8 @@ button {
 button[aria-current] { background: var(--creme); color: var(--nacht); font-weight: 600; }
 :focus-visible { outline: 2px solid var(--creme); outline-offset: 2px; }
 
+#stage:is([data-scene="3"], [data-scene="5"]) .caption { visibility: hidden; }
+
 .caption {
   position: absolute;
   left: var(--links);
@@ -96,11 +112,166 @@ button[aria-current] { background: var(--creme); color: var(--nacht); font-weigh
   pointer-events: none;
 }
 
-.caption h1 { margin: 0 0 6px; font-size: 26px; font-weight: 650; line-height: 1.15; text-wrap: balance; }
+.caption h1 { margin: 0 0 6px; font-size: 26px; font-weight: 700; font-stretch: 115%; line-height: 1.15; text-wrap: balance; }
 .caption p { margin: 0; font-size: 17px; line-height: 1.45; text-wrap: pretty; }
 .caption #note { margin-top: 10px; font-size: 15px; }
 .caption #readout { margin-top: 10px; font-size: 14px; font-variant-numeric: tabular-nums; }
 .caption :is(#note, #readout):empty { display: none; }
+
+/* ---- Ebenen über den Stationen. --bild-… ist die Lage des ganzen Bildes auf der Bühne (main.ts). ---- */
+
+.layer { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
+.layer h2, .layer p, .layer dl, .layer dd, .layer ul { margin: 0; padding: 0; }
+
+a.main, button.main {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 22px;
+  background: var(--creme);
+  color: var(--nacht);
+  font-weight: 650;
+  text-decoration: none;
+}
+@media (hover: hover) { button.main:not([aria-current]):hover, a.main:hover { background: #fff6d8; } }
+button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
+.layer .main:focus-visible { outline-color: #fff; }
+
+/* Rechtecke im Bild: Anteile von links, oben, Breite, Höhe */
+.board, .mirror {
+  position: absolute;
+  left: calc(var(--bild-x) + var(--bild-b) * var(--l));
+  top: calc(var(--bild-y) + var(--bild-h) * var(--o));
+  width: calc(var(--bild-b) * var(--b));
+  height: calc(var(--bild-h) * var(--h));
+  container-type: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Station 2: Karte auf den Leuchttafeln */
+.board { color: var(--nacht); }
+.board-1 { --l: 0.192; --o: 0.335; --b: 0.32; --h: 0.305; }
+.board-2 { --l: 0.545; --o: 0.335; --b: 0.268; --h: 0.305; }
+[data-format="hoch"] .board-1 { --l: 0.05; --o: 0.405; --b: 0.47; --h: 0.138; }
+[data-format="hoch"] .board-2 { --l: 0.565; --o: 0.405; --b: 0.385; --h: 0.138; }
+.board ul { width: 100%; padding: 0 5cqw; list-style: none; }
+.board button {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+  min-height: 27cqh;
+  padding: 0 3cqw;
+  border-radius: 4px;
+  color: var(--nacht);
+  font-size: clamp(14px, 6.4cqw, 30px);
+  font-weight: 650;
+  text-align: left;
+}
+.board li + li { border-top: 1px solid rgb(30 7 8 / 25%); }
+.board .price { font-size: 0.7em; font-weight: 500; }
+.board img { height: 38cqh; margin-bottom: 6cqh; }
+/* Das Zeichen ist cremefarben gezeichnet, auf der hellen Tafel muss es dunkel sein. */
+.board img { filter: brightness(0.12) sepia(1) hue-rotate(-40deg); }
+.board p { max-width: 82%; font-size: clamp(13px, 5cqw, 20px); line-height: 1.3; text-align: center; text-wrap: balance; }
+[data-format="hoch"] .board .price { display: none; }
+@container (max-height: 90px) { .board p { display: none; } .board img { height: 60cqh; margin: 0; } }
+
+/* Station 3: Getränke auf der Theke */
+.counter { overflow: hidden; }
+.counter::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, rgb(30 7 8 / 94%) 0%, rgb(30 7 8 / 90%) 22%, rgb(30 7 8 / 72%) 38%, rgb(30 7 8 / 40%) 50%, rgb(30 7 8 / 14%) 60%, rgb(30 7 8 / 0%) 70%);
+}
+.cup {
+  position: absolute;
+  left: 71%;
+  bottom: calc(100% - var(--bild-y) - var(--bild-h) * 0.9);
+  height: calc(var(--bild-h) * 0.72);
+  aspect-ratio: 754 / 1061;
+  translate: -50% 0;
+  transition: transform 1100ms cubic-bezier(0.18, 1.18, 0.32, 1), opacity 260ms;
+}
+.cup img { position: relative; display: block; width: 100%; height: 100%; }
+.cup::before { /* Schatten auf dem Marmor */
+  content: "";
+  position: absolute;
+  left: 8%;
+  right: -14%;
+  bottom: -3%;
+  height: 13%;
+  background: radial-gradient(closest-side, rgb(15 2 3 / 80%), rgb(15 2 3 / 0%));
+}
+.cup[data-place="next"] { transform: translateX(75vw); transition-duration: 500ms, 260ms; transition-timing-function: ease-in; }
+.cup[data-place="gone"] { transform: translateX(-6vw); opacity: 0; transition-duration: 400ms, 260ms; }
+
+.words {
+  position: absolute;
+  left: var(--links);
+  top: 0;
+  bottom: 0;
+  width: min(44%, 580px);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 28px;
+}
+.words h2 { font-size: clamp(40px, 5.4vw, 88px); font-weight: 750; font-stretch: 125%; line-height: 0.98; letter-spacing: -0.01em; }
+.count { font-size: 16px; font-variant-numeric: tabular-nums; margin-bottom: 12px !important; }
+.taste { font-size: clamp(18px, 1.6vw, 24px); line-height: 1.35; margin-top: 14px !important; }
+.details { display: flex; flex-direction: column; align-items: flex-start; gap: 18px; }
+.words dl { display: grid; gap: 6px; font-size: 17px; line-height: 1.35; }
+.words dl div { display: grid; grid-template-columns: 110px 1fr; gap: 12px; }
+.words dt { opacity: 0.8; }
+.words dd { font-weight: 600; }
+.small { font-size: 14px; line-height: 1.4; max-width: 40ch; }
+
+/* Erst der Name, dann kommt der Becher, dann Zutaten und Preis. */
+.name, .details { transition: opacity 420ms, transform 600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.details { transition-delay: 420ms; }
+.words:not([data-place="here"]) :is(.name, .details) { opacity: 0; transform: translateY(14px); transition-delay: 0ms; transition-duration: 180ms; }
+.words[data-place="gone"] :is(.name, .details) { transform: translateY(-14px); }
+.words:not([data-place="here"]) { pointer-events: none; }
+
+[data-format="hoch"] .counter::before {
+  background: linear-gradient(180deg, rgb(30 7 8 / 92%) 0%, rgb(30 7 8 / 84%) 16%, rgb(30 7 8 / 45%) 26%, rgb(30 7 8 / 0%) 38%, rgb(30 7 8 / 0%) 50%, rgb(30 7 8 / 55%) 58%, rgb(30 7 8 / 92%) 68%);
+}
+[data-format="hoch"] .cup { left: 50%; height: calc(var(--bild-h) * 0.335); bottom: calc(100% - var(--bild-y) - var(--bild-h) * 0.62); }
+[data-format="hoch"] .words {
+  right: var(--rechts);
+  width: auto;
+  justify-content: space-between;
+  padding: 18px 0;
+  padding-bottom: calc(var(--rand) + 100lvh - 100svh + env(safe-area-inset-bottom));
+}
+[data-format="hoch"] .words h2 { font-size: clamp(30px, 9.4vw, 72px); }
+[data-format="hoch"] .count { margin-bottom: 6px !important; }
+[data-format="hoch"] .taste { margin-top: 6px !important; }
+[data-format="hoch"] .details { align-items: stretch; gap: 12px; }
+
+/* Station 5: Text in den drei Spiegeln */
+.mirror { --l: 0.365; --b: 0.255; --h: 0.25; gap: 10px; padding: 0 14px; text-align: center; border-radius: 18px; background: rgb(20 4 5 / 62%); }
+.mirror-1 { --o: 0.062; }
+.mirror-2 { --o: 0.37; }
+.mirror-3 { --o: 0.677; }
+[data-format="hoch"] .mirror { --l: 0.135; --b: 0.68; --h: 0.215; }
+[data-format="hoch"] .mirror-1 { --o: 0.118; }
+[data-format="hoch"] .mirror-2 { --o: 0.373; }
+[data-format="hoch"] .mirror-3 { --o: 0.622; }
+.mirror img { width: 62cqw; height: auto; }
+.mirror h2 { font-size: clamp(17px, 6.4cqw, 34px); font-weight: 700; font-stretch: 115%; line-height: 1.12; text-wrap: balance; }
+.mirror p { font-size: clamp(14px, 4.2cqw, 20px); line-height: 1.35; text-wrap: balance; }
+@container (max-height: 150px) { .mirror-2 p { display: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .cup, .name, .details { transition: opacity 200ms !important; transform: none !important; }
+  .cup[data-place="next"] { opacity: 0; }
+}
 
 /* Tablet: mehr Platz und größere Schrift, man hält es weiter weg als ein Handy. */
 @media (min-width: 700px) and (min-height: 600px) and (pointer: coarse) {
@@ -111,6 +282,8 @@ button[aria-current] { background: var(--creme); color: var(--nacht); font-weigh
   .caption { max-width: 440px; padding: 22px 24px; }
   .caption h1 { font-size: 30px; }
   .caption p { font-size: 19px; }
+  .words dl { font-size: 19px; }
+  .small { font-size: 16px; }
 }
 
 /* Handy hochkant: Stationen als volle Zeile, gut mit dem Daumen zu treffen. */
@@ -123,6 +296,18 @@ button[aria-current] { background: var(--creme); color: var(--nacht); font-weigh
   .caption { width: auto; right: var(--rechts); max-width: none; padding: 14px 16px; }
   .caption h1 { font-size: 22px; }
   .caption p { font-size: 16px; }
+  .words dl { font-size: 14px; gap: 3px; }
+  .words dl div { grid-template-columns: 84px 1fr; gap: 8px; }
+  .taste { font-size: 16px; }
+  .small { font-size: 13px; max-width: none; }
+  .count { font-size: 14px; }
+}
+
+/* Sehr kleine Handys: Becher kleiner, damit Name und Zutaten Platz haben. */
+@media (max-height: 600px) and (orientation: portrait) {
+  [data-format="hoch"] .cup { height: calc(var(--bild-h) * 0.27); bottom: calc(100% - var(--bild-y) - var(--bild-h) * 0.575); }
+  .taste { display: none; }
+  .board button { font-size: 13px; }
 }
 
 /* Handy quer: Höhe ist knapp, deshalb eine schmale Leiste oben und ein flacher Text unten. */
@@ -136,4 +321,14 @@ button[aria-current] { background: var(--creme); color: var(--nacht); font-weigh
   .caption h1 { font-size: 18px; margin-bottom: 2px; }
   .caption p { font-size: 14px; line-height: 1.35; }
   .caption #note { display: none; }
+  .words { gap: 10px; width: 48%; }
+  .words h2 { font-size: 28px; }
+  .count { margin-bottom: 4px !important; font-size: 13px; }
+  .taste { font-size: 15px; margin-top: 4px !important; }
+  .details { gap: 8px; }
+  .words dl { font-size: 13px; gap: 2px; }
+  .words dl div { grid-template-columns: 80px 1fr; }
+  .small { font-size: 12px; }
+  .mirror-1, .mirror-3 p { display: none; }
+  .mirror-3 { justify-content: flex-start; padding-top: 12px; }
 }
