@@ -8,8 +8,9 @@ export type Look = { yaw: number; pitch: number; wide: number };
  * seat ist nur am Sitzplatz gesetzt, t läuft dort von 0 bis 1.
  * real blendet an den Stationen vom Bild der Fahrt (0) zum schärferen Stationsbild (1) über.
  * drink ist die Nummer des Getränks, das gerade auf der Theke steht.
+ * route ist der zurückgelegte Weg für die Linie in der Kopfzeile: 0 am Eingang, 1 an der Karte, 4 an den Spiegeln.
  */
-export type State = { scene: SceneId; frame: number; real: number; drink: number | null; seat: (Look & { t: number }) | null };
+export type State = { scene: SceneId; route: number; frame: number; real: number; drink: number | null; seat: (Look & { t: number }) | null };
 
 export const FRAME_COUNT = path.count;
 export const SCENES: SceneId[] = [1, 2, 3, 4, 5];
@@ -84,15 +85,16 @@ const drinkAt = (done: number): number => Math.min(Math.max(Math.floor((done - F
 export function at(progress: number): State {
   const p = Number.isFinite(progress) ? Math.min(Math.max(progress, 0), 1) : 0;
   let rest = p * TOTAL_SCREENS;
-  for (const s of SEGMENTS) {
+  for (const [i, s] of SEGMENTS.entries()) {
     if (rest < s.length) {
       const t = rest / s.length;
       const frame = s.from + (s.to - s.from) * t;
-      return { scene: s.scene ?? sceneOfFrame(frame), frame, real: realAt(s, rest), drink: s.scene === 3 ? drinkAt(rest) : null, seat: s.seat ? { ...lookAt(t), t } : null };
+      const route = s.scene ? s.scene - 1 : (i - 1) / 2 + t; // Station und Weg wechseln sich ab
+      return { scene: s.scene ?? sceneOfFrame(frame), route, frame, real: realAt(s, rest), drink: s.scene === 3 ? drinkAt(rest) : null, seat: s.seat ? { ...lookAt(t), t } : null };
     }
     rest -= s.length;
   }
-  return { scene: 5, frame: LAST, real: 1, drink: null, seat: null };
+  return { scene: 5, route: 4, frame: LAST, real: 1, drink: null, seat: null };
 }
 
 export function progressOfScene(scene: SceneId): number {

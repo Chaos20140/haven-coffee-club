@@ -19,8 +19,9 @@ describe("content", () => {
 
   it("hat in jeder Sprache jeden Text", () => {
     for (const l of LANGUAGES) {
-      for (const v of Object.values(TEXTS[l])) expect(typeof v === "function" ? v("x").join("") : [v].flat().join("")).not.toBe("");
-      expect(TEXTS[l].seated("Iced Latte")[1]).toContain("Iced Latte");
+      for (const v of Object.values(TEXTS[l])) expect(typeof v === "function" ? v(1, "x") : [v].flat().join("")).not.toBe("");
+      expect(TEXTS[l].seen(4, "Iced Latte")).toContain("Iced Latte");
+      expect(TEXTS[l].nav).toHaveLength(5);
       for (const d of DRINKS) for (const v of Object.values(d.text[l])) expect(v).not.toBe("");
     }
   });

@@ -35,57 +35,57 @@ export const DRINKS: { id: DrinkId; name: string; price: string; text: Record<La
 ];
 
 type Texts = {
-  page: string; preview: string; previewNote: string; language: string; stations: string;
+  page: string; language: string; stations: string;
   nav: [string, string, string, string, string];
   film: string; seat: string;
-  entrance: [string, string]; menu: [string, string]; more: string;
+  /** Kleine Hinweise im Bild, sie verschwinden, sobald man es verstanden hat. */
+  enter: string; pickDrink: string; lookAround: string;
+  /** Nur für Vorleseprogramme: was gerade zu sehen ist. */
+  seen: (scene: 1 | 2 | 3 | 4 | 5, drink: string) => string;
+  more: string;
   ingredients: string; allergens: string; price: string; soon: string; take: string; takeNote: string;
-  walk: [string, string]; seated: (drink: string) => [string, string];
   club: [string, string]; follow: string; share: string; copied: string; shareText: string; address: string;
   calm: string; saving: string; loading: string; skip: string;
 };
 
 export const TEXTS: Record<Language, Texts> = {
   fr: {
-    page: "Haven Coffee Club, bientôt à Paris", preview: "Aperçu", previewNote: "Le café est encore en travaux. Voici à quoi il ressemblera.", language: "Langue", stations: "Étapes",
+    page: "Haven Coffee Club, bientôt à Paris", language: "Langue", stations: "Étapes",
     nav: ["Entrée", "Carte", "Boissons", "Table", "Club"],
     film: "Visite du café, de l’entrée jusqu’à votre table", seat: "Vue à 360° depuis votre table. Tournez avec la souris, le doigt ou les flèches gauche et droite.",
-    entrance: ["Not far from Haven.", "Pas loin de Haven. Bientôt à Paris. Faites défiler pour entrer."],
-    menu: ["La carte", "Trois boissons pour faire connaissance. Touchez-en une."], more: "La suite de la carte arrive bientôt.",
+    enter: "Entrer", pickDrink: "Choisissez une boisson.", lookAround: "Faites glisser l’image pour regarder autour de vous.",
+    seen: (s, d) => ({ 1: "Vous êtes devant l’entrée.", 2: "La carte\u202f: trois boissons.", 3: "Le comptoir.", 4: `Votre table. Votre ${d} est servi.`, 5: "Les miroirs au fond du café." })[s],
+    more: "La suite de la carte arrive bientôt.",
     ingredients: "Ingrédients", allergens: "Allergènes", price: "Prix", soon: "bientôt", take: "Je prends celui-ci",
     takeNote: "Ce n’est pas une commande. Recettes, allergènes et prix restent à confirmer.",
-    walk: ["Suivez-nous", "Votre table est au fond."],
-    seated: (d) => ["Votre table", `Votre ${d} est servi. Faites glisser l’image pour regarder autour de vous.`],
     club: ["Votre table est presque prête.", "Suivez-nous pour connaître la date d’ouverture."],
-    follow: "Suivre sur Instagram", share: "Inviter quelqu’un", copied: "Lien copié", shareText: "On se retrouve chez Haven\u202f?", address: "Adresse et horaires\u202f: bientôt ici.",
+    follow: "Suivre sur Instagram", share: "Inviter quelqu’un", copied: "Lien copié", shareText: "On se retrouve chez Haven\u202f?", address: "Le café est encore en travaux. Adresse et horaires\u202f: bientôt ici.",
     calm: "«\u202fRéduire les animations\u202f» est activé\u202f: vous voyez des images fixes.", saving: "L’économie de données est activée\u202f: vous voyez des images fixes.", loading: "Chargement", skip: "Passer",
   },
   en: {
-    page: "Haven Coffee Club, opening soon in Paris", preview: "Preview", previewNote: "The café is still being built. This is how it will look.", language: "Language", stations: "Stops",
+    page: "Haven Coffee Club, opening soon in Paris", language: "Language", stations: "Stops",
     nav: ["Entrance", "Menu", "Drinks", "Table", "Club"],
     film: "A walk through the café, from the entrance to your table", seat: "360° view from your table. Turn with the mouse, a finger or the left and right arrow keys.",
-    entrance: ["Not far from Haven.", "Opening soon in Paris. Scroll to step inside."],
-    menu: ["The menu", "Three drinks to get to know us. Tap one."], more: "More of the menu is on its way.",
+    enter: "Step inside", pickDrink: "Pick a drink.", lookAround: "Drag the picture to look around.",
+    seen: (s, d) => ({ 1: "You are at the entrance.", 2: "The menu with three drinks.", 3: "The counter.", 4: `Your table. Your ${d} is here.`, 5: "The mirrors at the back of the café." })[s],
+    more: "More of the menu is on its way.",
     ingredients: "Ingredients", allergens: "Allergens", price: "Price", soon: "soon", take: "I’ll have this one",
     takeNote: "This is not an order. Recipes, allergens and prices are still to be confirmed.",
-    walk: ["Follow us", "Your table is at the back."],
-    seated: (d) => ["Your table", `Your ${d} is here. Drag the picture to look around.`],
     club: ["Your table is almost ready.", "Follow us to hear when we open."],
-    follow: "Follow on Instagram", share: "Invite someone", copied: "Link copied", shareText: "Meet me at Haven?", address: "Address and opening hours: coming soon.",
+    follow: "Follow on Instagram", share: "Invite someone", copied: "Link copied", shareText: "Meet me at Haven?", address: "The café is still being built. Address and opening hours: coming soon.",
     calm: "“Reduce motion” is on, so you see still pictures.", saving: "Data saver is on, so you see still pictures.", loading: "Loading", skip: "Skip",
   },
   de: {
-    page: "Haven Coffee Club, bald in Paris", preview: "Vorschau", previewNote: "Das Café ist noch im Bau. So wird es aussehen.", language: "Sprache", stations: "Stationen",
+    page: "Haven Coffee Club, bald in Paris", language: "Sprache", stations: "Stationen",
     nav: ["Eingang", "Karte", "Getränke", "Platz", "Club"],
     film: "Rundgang durch das Café, vom Eingang bis zu deinem Platz", seat: "Rundumblick von deinem Platz. Drehen mit Maus, Finger oder den Pfeiltasten links und rechts.",
-    entrance: ["Not far from Haven.", "Bald in Paris. Scrolle, um hineinzugehen."],
-    menu: ["Die Karte", "Drei Getränke zum Kennenlernen. Tipp eins an."], more: "Der Rest der Karte folgt bald.",
+    enter: "Hineingehen", pickDrink: "Such dir ein Getränk aus.", lookAround: "Zieh das Bild zur Seite und sieh dich um.",
+    seen: (s, d) => ({ 1: "Du stehst vor dem Eingang.", 2: "Die Karte mit drei Getränken.", 3: "Die Theke.", 4: `Dein Platz. Dein ${d} steht auf dem Tisch.`, 5: "Die Spiegel hinten im Café." })[s],
+    more: "Der Rest der Karte folgt bald.",
     ingredients: "Zutaten", allergens: "Allergene", price: "Preis", soon: "folgt", take: "Den nehme ich",
     takeNote: "Das ist keine Bestellung. Rezepte, Allergene und Preise bestätigt das Café noch.",
-    walk: ["Komm mit", "Dein Tisch ist ganz hinten."],
-    seated: (d) => ["Dein Platz", `Dein ${d} steht schon da. Zieh das Bild zur Seite und sieh dich um.`],
     club: ["Dein Tisch ist fast fertig.", "Folge uns, dann erfährst du, wann wir öffnen."],
-    follow: "Auf Instagram folgen", share: "Jemanden einladen", copied: "Link kopiert", shareText: "Treffen wir uns im Haven?", address: "Adresse und Öffnungszeiten folgen hier.",
+    follow: "Auf Instagram folgen", share: "Jemanden einladen", copied: "Link kopiert", shareText: "Treffen wir uns im Haven?", address: "Das Café ist noch im Bau. Adresse und Öffnungszeiten folgen hier.",
     calm: "„Bewegung reduzieren“ ist an, deshalb siehst du Standbilder.", saving: "Der Datensparmodus ist an, deshalb siehst du Standbilder.", loading: "Lädt", skip: "Überspringen",
   },
 };

@@ -20,6 +20,17 @@ describe("timeline", () => {
     }
   });
 
+  it("füllt die Linie in der Kopfzeile gleichmäßig, an jeder Station steht sie genau am Punkt", () => {
+    for (let i = 1; i < steps.length; i++) {
+      const grown = at(steps[i]!).route - at(steps[i - 1]!).route;
+      expect(grown).toBeGreaterThanOrEqual(0);
+      expect(grown).toBeLessThan(0.05);
+    }
+    expect(at(0).route).toBe(0);
+    expect(at(1).route).toBe(4);
+    for (const scene of SCENES) expect(at(progressOfScene(scene)).route).toBe(scene - 1);
+  });
+
   it("dreht am Sitzplatz den Blick, während das Bild stehen bleibt", () => {
     const seated = steps.map(at).filter((s) => s.seat);
     expect(seated.length).toBeGreaterThan(100);

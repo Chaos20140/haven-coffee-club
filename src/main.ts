@@ -12,10 +12,8 @@ const track = $("track");
 const stage = $("stage");
 const film = $<HTMLCanvasElement>("film");
 const seatCanvas = $<HTMLCanvasElement>("seat");
-const readout = $("readout");
-const title = $("title");
-const text = $("text");
-const note = $("note");
+const seen = $("seen");
+const hint = $("hint");
 const ctx = film.getContext("2d", { alpha: false })!;
 const base = import.meta.env.BASE_URL;
 
@@ -39,19 +37,22 @@ let target = 0; // Scrollposition von 0 bis 1
 let shown = 0; // geglättet, das ist zu sehen
 let drag = { yaw: 0, pitch: 0 };
 let dirty = true;
-let labelled = ""; // was gerade im Textfeld steht
+let labelled = ""; // Station, Getränk und Sprache der letzten Ansage
+let turned = false; // hat sich am Platz schon selbst umgesehen, der Hinweis ist dann überflüssig
 let width = 0;
 let height = 0;
 let crop = 0.5; // siehe cropAt()
+let drop = 0; // so weit rückt das Bild nach unten, in Bildpunkten der Leinwand
 let intro: ReturnType<typeof createIntro> | null = null;
 
 /** So viele Bilder müssen da sein, damit der Weg hinein flüssig aussieht. Der Rest lädt unterwegs nach. */
 const ENOUGH = 0.3;
 const readyToWalk = () => Math.min(store.loaded / (stills() ? 1 : ENOUGH), 1);
 
-const overlays = createOverlays(stage, $("nav"), $("tools"), base, {
+const overlays = createOverlays(stage, $("header"), base, {
   toScene: (scene) => jump(progressOfScene(scene)),
   toDrink: (index) => jump(progressOfDrink(index)),
+  enter: () => travel(progressOfScene(2), 5000),
   take(id) {
     seat?.setCup(id);
     travel(progressOfScene(4), 7000);
@@ -111,16 +112,13 @@ async function loadStations(next: Format): Promise<void> {
   }
 }
 
-/** Die Bühne beginnt unter der Kopfzeile, ab hier klebt sie fest. */
-const startOfTrack = () => track.offsetTop - parseFloat(getComputedStyle(stage).top);
-
 function readScroll(): number {
   const room = track.offsetHeight - stage.offsetHeight;
-  return room > 0 ? Math.min(Math.max((scrollY - startOfTrack()) / room, 0), 1) : 0;
+  return room > 0 ? Math.min(Math.max(scrollY / room, 0), 1) : 0;
 }
 
 function scrollToProgress(p: number): void {
-  scrollTo({ top: startOfTrack() + p * (track.offsetHeight - stage.offsetHeight), behavior: "instant" });
+  scrollTo({ top: p * (track.offsetHeight - stage.offsetHeight), behavior: "instant" });
 }
 
 /** Geht von selbst weiter, zum Beispiel mit dem Getränk zum Tisch. Jede eigene Eingabe hält an. */
@@ -165,12 +163,17 @@ function layout(): void {
   dirty = true;
 }
 
+/** Im Querformat hängt das Leuchtschild dicht am oberen Bildrand. Am Eingang rückt das Bild deshalb unter die Kopfzeile. */
+const DARK = "#1e0708";
+const bar = $("header");
+const dropAt = (frame: number): number => format === "quer" ? bar.offsetHeight * (1 - 2 * cropAt(frame)) : 0;
+
 function paint(image: ImageBitmap, alpha: number): void {
   const scale = Math.max(film.width / image.width, film.height / image.height);
   const w = image.width * scale;
   const h = image.height * scale;
   ctx.globalAlpha = alpha;
-  ctx.drawImage(image, (film.width - w) / 2, (film.height - h) * crop, w, h);
+  ctx.drawImage(image, (film.width - w) / 2, (film.height - h) * crop + drop, w, h);
 }
 
 function paintFilm(frame: number): void {
@@ -183,6 +186,11 @@ function paintFilm(frame: number): void {
   const low = source.nearest(Math.floor(frame));
   const high = source.nearest(Math.ceil(frame));
   if (!low) return; // Noch gar nichts geladen: Der Hintergrund der Bühne bleibt stehen.
+  if (drop > 0) {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = DARK;
+    ctx.fillRect(0, 0, film.width, Math.ceil(drop) + 1);
+  }
   paint(low, 1);
   if (high && high !== low) paint(high, frame % 1);
 }
@@ -217,19 +225,21 @@ function startSeat(): void {
   });
 }
 
-function label(scene: SceneId, canLook: boolean): void {
+function label(scene: SceneId, real: number, canLook: boolean): void {
   const t = overlays.t();
   const share = readyToWalk();
-  readout.textContent = store.busy && share < 1 ? `${t.loading} ${Math.floor(share * 100)}\u202f%` : "";
-  const key = `${scene}${canLook}${overlays.drink}`;
+  // Höchstens eine kurze Zeile, und nur solange sie hilft.
+  const words = store.busy && share < 1 ? `${t.loading} ${Math.floor(share * 100)}\u202f%`
+    : scene === 1 ? (calm.matches ? t.calm : saveData ? t.saving : "")
+    : real < 0.5 ? ""
+    : scene === 2 ? t.pickDrink
+    : canLook && !turned ? t.lookAround : "";
+  if (words) hint.textContent = words; // beim Verschwinden bleibt der Text stehen, bis er ausgeblendet ist
+  hint.classList.toggle("on", words !== "");
+  const key = `${scene}${overlays.drink}`;
   if (key === labelled) return;
   labelled = key;
-  const drink = DRINKS.find((d) => d.id === overlays.drink)!.name;
-  const words = { 1: t.entrance, 2: t.menu, 3: ["", ""], 4: canLook ? t.seated(drink) : t.walk, 5: t.club }[scene];
-  title.textContent = words[0]!;
-  text.textContent = words[1]!;
-  note.textContent = calm.matches ? t.calm : saveData ? t.saving : scene === 1 ? t.previewNote : "";
-  stage.dataset.scene = String(scene); // An Theke und Spiegeln steht der Text im Bild statt im Kasten
+  seen.textContent = t.seen(scene, DRINKS.find((d) => d.id === overlays.drink)!.name);
   film.setAttribute("aria-label", t.film);
   seatCanvas.setAttribute("aria-label", t.seat);
 }
@@ -243,6 +253,7 @@ function draw(resting: boolean): void {
   // Am Ende des Umsehens liegt darunter schon das erste Spiegelbild, dorthin wird übergeblendet.
   if (s.seat && !stills()) frame += smoothstep(0.7, 0.9, s.seat.t);
   crop = cropAt(frame);
+  drop = dropAt(frame) * (film.height / height);
   if (s.seat && seat) {
     const image = path.size[format];
     const free = lookFreedom(s.seat.t);
@@ -260,15 +271,15 @@ function draw(resting: boolean): void {
   seatCanvas.hidden = !showSeat;
   stage.classList.toggle("look", showSeat);
   overlays.update(s, real);
-  label(s.scene, showSeat);
+  label(s.scene, real, showSeat);
 }
 
 /** Mit den Pfeiltasten umsehen, wer nicht ziehen kann. */
 addEventListener("keydown", (e) => {
   const step = { ArrowLeft: -12, ArrowRight: 12 }[e.key];
-  if (!step || e.target instanceof HTMLSelectElement || !stage.classList.contains("look") || e.altKey || e.ctrlKey || e.metaKey) return;
+  if (!step || !stage.classList.contains("look") || e.altKey || e.ctrlKey || e.metaKey) return;
   drag.yaw += step;
-  dirty = true;
+  dirty = turned = true;
   e.preventDefault();
 });
 
@@ -314,7 +325,7 @@ stage.addEventListener("pointermove", (e) => {
   drag.yaw -= (e.clientX - grab.x) * perPixel;
   drag.pitch += (e.clientY - grab.y) * perPixel;
   grab = { ...grab, x: e.clientX, y: e.clientY };
-  dirty = true;
+  dirty = turned = true;
 });
 for (const type of ["pointerup", "pointercancel"] as const) stage.addEventListener(type, () => { grab = null; });
 
@@ -345,7 +356,7 @@ const AT_DOOR = 0.002;
 function startIntro(): void {
   const root = $("intro");
   if (target > AT_DOOR) return root.remove();
-  const page = [document.querySelector("header")!, track];
+  const page = [bar, track];
   for (const e of page) e.inert = true;
   const { loading, skip } = overlays.t();
   intro = createIntro(root, {
@@ -354,7 +365,11 @@ function startIntro(): void {
     still: stills(),
     calm: calm.matches,
     words: { loading, skip },
-    sign: () => target > AT_DOOR ? null : coverRect(stage.getBoundingClientRect(), path.size[format] as [number, number], SIGN[format], cropAt(0)),
+    sign() {
+      if (target > AT_DOOR) return null;
+      const r = coverRect(stage.getBoundingClientRect(), path.size[format] as [number, number], SIGN[format], cropAt(0));
+      return { ...r, y: r.y + dropAt(0) };
+    },
     onDone() {
       for (const e of page) e.inert = false;
       intro = null;

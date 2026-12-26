@@ -29,13 +29,29 @@ function button(className: string, onClick: () => void): HTMLButtonElement {
 type Actions = {
   toScene(scene: SceneId): void;
   toDrink(index: number): void;
+  /** Vom Eingang bis zur Karte gehen. */
+  enter(): void;
   /** Getränk gewählt: zum Tisch gehen. */
   take(id: DrinkId): void;
   languageChanged(): void;
 };
 
+const LANGUAGE_NAMES: Record<Language, string> = { fr: "Français", en: "English", de: "Deutsch" };
+
+/** Pfeil nach unten, für die Auswahl am Handy und den Knopf am Eingang. */
+function arrow(): SVGSVGElement {
+  const ns = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(ns, "svg");
+  svg.setAttribute("viewBox", "0 0 24 24");
+  svg.setAttribute("aria-hidden", "true");
+  const line = document.createElementNS(ns, "path");
+  line.setAttribute("d", "M5 9l7 7 7-7");
+  svg.append(line);
+  return svg;
+}
+
 /** Alles, was über den Bildern liegt: Kopfzeile, Karte auf den Tafeln, Getränke auf der Theke, Text in den Spiegeln. */
-export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTMLElement, base: string, on: Actions) {
+export function createOverlays(stage: HTMLElement, header: HTMLElement, base: string, on: Actions) {
   const saved = remember.get("sprache");
   let language: Language = isLanguage(saved) ? saved : pickLanguage(navigator.languages ?? []);
   const savedDrink = remember.get("getraenk");
@@ -44,26 +60,64 @@ export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTML
   const texts: (() => void)[] = []; // füllt alle Beschriftungen, läuft bei jedem Sprachwechsel neu
   const say = (e: HTMLElement, text: () => string) => texts.push(() => { e.textContent = text(); });
 
-  // Kopfzeile
-  const tag = el("span", "tag");
-  say(tag, () => t().preview);
-  const select = el("select");
-  for (const l of LANGUAGES) select.append(new Option(l.toUpperCase(), l));
-  select.value = language;
-  select.addEventListener("change", () => {
-    if (!isLanguage(select.value)) return;
-    language = select.value;
-    remember.set("sprache", language);
-    translate();
-    on.languageChanged();
-  });
-  tools.append(tag, select);
+  // Kopfzeile: Schriftzug, der Weg durch den Laden mit fünf Stationen, Sprachen. Am Handy klappen Weg und Sprachen auf.
+  const home = button("home", () => go(1));
+  const mark = el("img");
+  mark.src = `${base}wortmarke.svg`;
+  mark.alt = "Haven";
+  home.append(mark);
+  const here = el("span");
+  const open = button("open", () => unfold(!header.classList.contains("unfolded")));
+  open.append(here, arrow());
+  open.setAttribute("aria-controls", "menu");
   const tabs = ([1, 2, 3, 4, 5] as SceneId[]).map((scene) => {
-    const b = button("", () => on.toScene(scene));
+    const b = button("", () => go(scene));
     say(b, () => t().nav[scene - 1]!);
     return b;
   });
-  nav.append(...tabs);
+  const route = el("ol", "", ...tabs.map((b) => el("li", "", b)));
+  const nav = el("nav", "", route);
+  const languages = el("div", "languages", ...LANGUAGES.map((l) => {
+    const b = button("", () => {
+      language = l;
+      remember.set("sprache", l);
+      translate();
+      on.languageChanged();
+      unfold(false);
+    });
+    b.lang = l;
+    b.dataset.language = l;
+    b.append(el("span", "short", l.toUpperCase()), el("span", "long", LANGUAGE_NAMES[l]));
+    b.setAttribute("aria-label", LANGUAGE_NAMES[l]);
+    return b;
+  }));
+  languages.setAttribute("role", "group");
+  const menu = el("div", "menu", nav, languages);
+  menu.id = "menu";
+  header.append(home, open, menu);
+
+  function go(scene: SceneId): void {
+    unfold(false);
+    on.toScene(scene);
+  }
+  function unfold(yes: boolean): void {
+    header.classList.toggle("unfolded", yes);
+    open.setAttribute("aria-expanded", String(yes));
+  }
+  unfold(false);
+  addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !header.classList.contains("unfolded")) return;
+    unfold(false);
+    open.focus();
+  });
+  // Daneben tippen oder weiterscrollen schließt die Auswahl.
+  for (const type of ["pointerdown", "wheel", "touchmove"]) {
+    stage.addEventListener(type, () => unfold(false), { passive: true });
+  }
+
+  // Station 1: kein Text, nur ein Pfeil. Er verschwindet, sobald man losgeht.
+  const enter = button("enter", on.enter);
+  enter.append(arrow());
 
   // Station 2: die Karte steht auf den beiden leuchtenden Tafeln
   const list = el("ul");
@@ -147,14 +201,22 @@ export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTML
     } catch { /* abgebrochen */ }
   }
 
-  stage.append(boards, counter, mirrors);
+  stage.append(boards, counter, mirrors, enter);
 
   function translate(): void {
     document.documentElement.lang = language;
     document.title = t().page;
-    select.setAttribute("aria-label", t().language);
+    languages.setAttribute("aria-label", t().language);
     nav.setAttribute("aria-label", t().stations);
+    enter.setAttribute("aria-label", t().enter);
+    for (const b of languages.children) b.setAttribute("aria-pressed", String((b as HTMLElement).dataset.language === language));
     for (const fill of texts) fill();
+    nameStation();
+  }
+  let scene: SceneId = 1;
+  function nameStation(): void {
+    here.textContent = t().nav[scene - 1]!;
+    open.setAttribute("aria-label", `${t().stations}: ${here.textContent}`);
   }
   translate();
 
@@ -174,6 +236,9 @@ export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTML
       return chosen;
     },
     update(s: State, real: number): void {
+      header.style.setProperty("--route", s.route.toFixed(3));
+      show(enter, 1 - Math.min(s.route / 0.06, 1));
+      show(home, Math.min(s.route / 0.3, 1)); // am Eingang hängt der Schriftzug schon über der Tür
       show(boards, s.scene === 2 ? real : 0);
       show(counter, s.scene === 3 ? real : 0);
       show(mirrors, s.scene === 5 ? real : 0);
@@ -185,10 +250,16 @@ export function createOverlays(stage: HTMLElement, nav: HTMLElement, tools: HTML
         d.cup.dataset.place = d.words.dataset.place = place;
         d.words.inert = place !== "here";
       });
-      tabs.forEach((b, i) => {
-        if (i + 1 === s.scene) b.setAttribute("aria-current", "true");
-        else b.removeAttribute("aria-current");
-      });
+      if (s.scene !== scene || !route.dataset.at) {
+        scene = s.scene;
+        route.dataset.at = String(scene);
+        nameStation();
+        tabs.forEach((b, i) => {
+          b.toggleAttribute("data-passed", i + 1 <= scene);
+          if (i + 1 === scene) b.setAttribute("aria-current", "step");
+          else b.removeAttribute("aria-current");
+        });
+      }
     },
   };
 }
