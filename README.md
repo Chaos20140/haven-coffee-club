@@ -38,3 +38,5 @@ npm run build
 Jeder Stand auf `main` wird getestet, gebaut und über GitHub Pages veröffentlicht.
 
 Bilder, Logo und Texte: alle Rechte vorbehalten.
+
+An den Stationen steht die Kamera still. Dort bewegen sich die Leute in kurzen, stummen Videos weiter (`public/leben`, Code: `src/loops.ts` und `live()` in `src/seatView.ts`). Bei „Bewegung reduzieren“ und im Datensparmodus bleibt es beim Bild. Das Getränk auf dem Tisch ist je Sorte ein eigenes gerendertes Bild (`public/becher`), das deckungsgleich auf dem Rundumblick liegt.

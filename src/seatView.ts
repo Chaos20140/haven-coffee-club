@@ -1,20 +1,52 @@
 import type { DrinkId } from "./content";
+import loops from "./loops.json";
+import path from "./path.json";
+import { smoothstep } from "./timeline";
 
 export type SeatView = {
   /** Stellt das gewählte Getränk auf den Tisch. */
   setCup(id: DrinkId): void;
+  /** Lässt die Leute im Blick sich bewegen oder anhalten. Je Bild einmal aufrufen, true heißt: neu zeichnen. */
+  live(on: boolean, dt: number): boolean;
   /** Zeichnet den Blick. Winkel in Grad, fov vertikal. */
   render(yaw: number, pitch: number, fov: number): void;
   resize(width: number, height: number, pixelRatio: number): void;
 };
 
 // Dieselben Blickrichtungen wie render_seat() in blender/render_blockout.py.
-/** Platz des Bechers auf dem Tisch, von den Augen aus in Metern: rechts, unten, vorne. */
-const CUP = { right: -0.03, down: 0.41, ahead: 0.74, height: 0.16, aspect: 754 / 1061 };
 const FACES = [
   ["vorne", 0, 0], ["rechts", 90, 0], ["hinten", 180, 0],
   ["links", -90, 0], ["oben", 0, 90], ["unten", 0, -90],
 ] as const;
+
+/** Deckkraft: innen voll, zum Rand hin auf null. */
+function softEdge(T: typeof import("three")): import("three").Texture {
+  const n = 128;
+  const edge = document.createElement("canvas");
+  edge.width = edge.height = n;
+  const pen = edge.getContext("2d")!;
+  const data = pen.createImageData(n, n);
+  for (let i = 0; i < n * n; i++) {
+    const near = Math.min(i % n, n - 1 - (i % n), Math.floor(i / n), n - 1 - Math.floor(i / n)) / n;
+    data.data.fill(255 * smoothstep(0.01, 0.16, near), i * 4, i * 4 + 3);
+    data.data[i * 4 + 3] = 255;
+  }
+  pen.putImageData(data, 0, 0);
+  return new T.CanvasTexture(edge);
+}
+
+/** Eine Fläche, die vom Platz aus genau dort liegt, wo ihr Bild aufgenommen wurde. fov ist senkrecht, in Grad. */
+function pane(T: typeof import("three"), view: { yaw: number; pitch: number; fov: number; aspect: number }) {
+  const rad = T.MathUtils.degToRad;
+  const high = 2 * Math.tan(rad(view.fov) / 2);
+  const mesh = new T.Mesh(new T.PlaneGeometry(high * view.aspect, high), new T.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false, alphaMap: softEdge(T) }));
+  mesh.rotation.order = "YXZ";
+  mesh.rotation.set(rad(view.pitch), rad(-view.yaw), 0);
+  mesh.translateZ(-1);
+  mesh.renderOrder = 1;
+  mesh.visible = false;
+  return mesh;
+}
 
 /**
  * Rundumblick am Sitzplatz. Liefert null, wenn das Gerät kein WebGL kann oder Bilder fehlen.
@@ -42,28 +74,16 @@ export async function createSeatView(canvas: HTMLCanvasElement, base: string, on
       scene.add(face);
       renderer.initTexture(map);
     }));
-    // Der Becher steht senkrecht in Blickrichtung des Platzes (-90 Grad), darunter ein weicher Schatten.
-    const table = new T.Group();
-    table.rotation.y = T.MathUtils.degToRad(90);
-    scene.add(table);
-    const w = CUP.height * CUP.aspect;
-    const shade = document.createElement("canvas");
-    shade.width = shade.height = 128;
-    const pen = shade.getContext("2d")!;
-    const soft = pen.createRadialGradient(64, 64, 10, 64, 64, 64);
-    soft.addColorStop(0, "rgba(20,4,4,0.75)");
-    soft.addColorStop(1, "rgba(20,4,4,0)");
-    pen.fillStyle = soft;
-    pen.fillRect(0, 0, 128, 128);
-    const shadow = new T.Mesh(new T.PlaneGeometry(w * 1.5, w * 1.2), new T.MeshBasicMaterial({ map: new T.CanvasTexture(shade), transparent: true, depthTest: false, toneMapped: false }));
-    shadow.rotation.x = -Math.PI / 2;
-    shadow.position.set(CUP.right + w * 0.08, -CUP.down, -CUP.ahead);
-    shadow.renderOrder = 1;
-    const cup = new T.Mesh(new T.PlaneGeometry(w, CUP.height), new T.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false, color: 0xffe9d2 }));
-    cup.position.set(CUP.right, -CUP.down + CUP.height / 2, -CUP.ahead);
-    cup.renderOrder = 2;
-    cup.visible = shadow.visible = false;
-    table.add(shadow, cup);
+    // Das Getränk auf dem Tisch: ein eigenes, schärferes Bild je Sorte, vom selben Punkt aus aufgenommen.
+    // Es liegt deckungsgleich auf dem Rundumblick und läuft am Rand weich aus.
+    const cup = pane(T, { ...path.cup, aspect: 1 });
+    scene.add(cup);
+    // Die Gäste und der Barista: ein Video an derselben Stelle wie im Rundumblick.
+    const room = pane(T, path.room);
+    room.material.opacity = 0;
+    scene.add(room);
+    let film: HTMLVideoElement | null = null;
+    let noFilm = !loops.raum;
     let wanted: DrinkId | null = null;
 
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); onAvailable(false); });
@@ -72,15 +92,39 @@ export async function createSeatView(canvas: HTMLCanvasElement, base: string, on
       setCup(id) {
         if (id === wanted) return;
         wanted = id;
-        void loader.loadAsync(`${base}getraenke/${id}.webp`).then((map) => {
+        void loader.loadAsync(`${base}becher/${id}.webp`).then((map) => {
           if (id !== wanted) return map.dispose();
           map.colorSpace = T.SRGBColorSpace;
           cup.material.map?.dispose();
           cup.material.map = map;
           cup.material.needsUpdate = true;
-          cup.visible = shadow.visible = true;
+          cup.visible = true;
           onAvailable(true); // neu zeichnen
         }, () => { wanted = null; });
+      },
+      live(on, dt) {
+        if (on && !film && !noFilm) {
+          film = document.createElement("video");
+          film.muted = film.playsInline = film.loop = true;
+          film.src = `${base}leben/raum.mp4`;
+          film.addEventListener("error", () => { noFilm = true; film = null; room.visible = false; }, { once: true });
+          const map = new T.VideoTexture(film);
+          map.colorSpace = T.SRGBColorSpace;
+          room.material.map = map;
+          room.material.needsUpdate = true;
+        }
+        if (!film) return false;
+        if (on && film.paused) void film.play().catch(() => {}); // Energiesparen am Handy: dann bleibt es beim Bild
+        const goal = on && !film.paused && film.readyState >= 2;
+        const before = room.material.opacity;
+        const now = Math.min(Math.max(before + (goal ? dt : -dt) / 0.35, 0), 1);
+        room.material.opacity = now;
+        room.visible = now > 0;
+        if (!on && now === 0 && !film.paused) {
+          film.pause();
+          film.currentTime = 0;
+        }
+        return now > 0 || before > 0;
       },
       render(yaw, pitch, fov) {
         camera.rotation.set(T.MathUtils.degToRad(pitch), T.MathUtils.degToRad(-yaw), 0);

@@ -3,6 +3,7 @@ import path from "./path.json";
 import { FrameStore } from "./frameStore";
 import { DRINKS } from "./content";
 import { coverRect, createIntro, SIGN, type Format } from "./intro";
+import { createLoops } from "./loops";
 import { createOverlays } from "./overlays";
 import { createSeatView, type SeatView } from "./seatView";
 import { at, coverFov, cropAt, FRAME_COUNT, lookFreedom, progressOfDrink, progressOfScene, SCENES, smoothstep, STILLS, TOTAL_SCREENS, type SceneId } from "./timeline";
@@ -44,6 +45,7 @@ let height = 0;
 let crop = 0.5; // siehe cropAt()
 let drop = 0; // so weit rückt das Bild nach unten, in Bildpunkten der Leinwand
 let intro: ReturnType<typeof createIntro> | null = null;
+const loops = createLoops(base);
 
 /** So viele Bilder müssen da sein, damit der Weg hinein flüssig aussieht. Der Rest lädt unterwegs nach. */
 const ENOUGH = 0.3;
@@ -168,12 +170,18 @@ const DARK = "#1e0708";
 const bar = $("header");
 const dropAt = (frame: number): number => format === "quer" ? bar.offsetHeight * (1 - 2 * cropAt(frame)) : 0;
 
+/** Wo ein Bild dieser Größe auf der Leinwand liegt, wenn es sie ganz füllt. */
+function cover(w0: number, h0: number): { x: number; y: number; width: number; height: number } {
+  const scale = Math.max(film.width / w0, film.height / h0);
+  const w = w0 * scale;
+  const h = h0 * scale;
+  return { x: (film.width - w) / 2, y: (film.height - h) * crop + drop, width: w, height: h };
+}
+
 function paint(image: ImageBitmap, alpha: number): void {
-  const scale = Math.max(film.width / image.width, film.height / image.height);
-  const w = image.width * scale;
-  const h = image.height * scale;
+  const { x, y, width: w, height: h } = cover(image.width, image.height);
   ctx.globalAlpha = alpha;
-  ctx.drawImage(image, (film.width - w) / 2, (film.height - h) * crop + drop, w, h);
+  ctx.drawImage(image, x, y, w, h);
 }
 
 function paintFilm(frame: number): void {
@@ -267,6 +275,7 @@ function draw(resting: boolean): void {
     if (!s.seat) drag = { yaw: 0, pitch: 0 };
     paintFilm(frame);
     paintStation(s.scene, real);
+    loops.paint(ctx, cover(...(path.size[format] as [number, number])));
   }
   seatCanvas.hidden = !showSeat;
   stage.classList.toggle("look", showSeat);
@@ -306,6 +315,11 @@ function tick(now: number): void {
   // Den Rundumblick im Stillstand vorbereiten: Mitten in der Fahrt würde das kurz ruckeln.
   if (still >= 20 && store.loaded > 0.2) startSeat();
   if (still === 1) dirty = true; // Zum Stillstand ein scharfes Bild statt einer Überblendung
+  // Bleibt jemand an einer Station stehen, bewegen sich die Leute dort weiter.
+  const here = at(shown);
+  const stay = still >= 8 && !intro && !stills() && !document.hidden && here.real === 1 && stations.has(here.scene);
+  if (loops.update(format, stay ? here.scene : null, dt)) dirty = true;
+  if (seat?.live(here.seat !== null && !stills() && !document.hidden, dt)) dirty = true;
   if (dirty) {
     dirty = false;
     draw(gap === 0);
