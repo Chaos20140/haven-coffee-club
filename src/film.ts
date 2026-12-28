@@ -3,13 +3,13 @@
  * eines einzigen Bildes auf die Grafikkarte dauert am Handy so lange, dass sonst das Scrollen stockt.
  * Kann der Browser das nicht, zeichnet die Seite selbst, notfalls auch ohne WebGL. Dann stehen nur die Leute im Laden still.
  */
-import { createPainter, type Back, type Order, type Stroke } from "./painter";
+import { createPainter, MASK, type Back, type Order, type Stroke } from "./painter";
 
 /** Ein fertig ausgepacktes Bild. */
 export type Picture = { readonly id: number; readonly width: number; readonly height: number; close(): void };
 export type Area = { x: number; y: number; width: number; height: number };
 export type Film = ReturnType<typeof createFilm>;
-type Look = Partial<Pick<Stroke, "alpha" | "add" | "edge">>;
+type Look = Partial<Pick<Stroke, "alpha" | "add" | "edge" | "cut">>;
 type Answer = { able: boolean } | { restored: true };
 
 /** Einfacher Ersatz ohne WebGL. */
@@ -28,12 +28,23 @@ function plain(canvas: HTMLCanvasElement, back: Back): (o: Order) => void {
       pen.globalCompositeOperation = "source-over";
       if (back) pen.fillStyle = `rgb(${back.join(" ")})`;
       pen[back ? "fillRect" : "clearRect"](0, 0, width, height);
-      for (const { id, place, alpha, add } of o.strokes) {
+      for (const { id, place, alpha, add, cut } of o.strokes) {
+        if (id === MASK) {
+          pen.globalAlpha = alpha;
+          pen.globalCompositeOperation = "destination-in";
+          pen.fillRect(0, 0, width, height);
+          continue;
+        }
         const image = images.get(id);
         if (!image) continue;
         pen.globalAlpha = alpha;
         pen.globalCompositeOperation = add ? "lighter" : "source-over";
-        pen.drawImage(image, ((place[6]! + 1) / 2) * width, ((1 - place[7]!) / 2) * height, (place[0]! / 2) * width, (-place[4]! / 2) * height);
+        const [a, b, , c, d, , e, f] = place as number[];
+        const half = cut ? Math.min(Math.max((cut[0] + cut[1]) / 2, 0), 1) : 0; // hier genügt eine harte Kante
+        const [from, long] = cut && cut[0] > cut[1] ? [0, half] : [half, 1 - half];
+        pen.setTransform((a! * width) / 2, (-b! * height) / 2, (c! * width) / 2, (-d! * height) / 2, ((e! + 1) * width) / 2, ((1 - f!) * height) / 2);
+        if (long > 0) pen.drawImage(image, 0, from * image.height, image.width, long * image.height, 0, from, 1, long);
+        pen.resetTransform();
       }
     }
   };
@@ -78,9 +89,11 @@ export function createFilm(canvas: HTMLCanvasElement, back: Back = null) {
     /** Ein Bild an eine Stelle, in Bildpunkten der Leinwand. */
     draw: (what: { id: number }, area: Area, look?: Look): void => film.drawAt(what, flat(area), look),
     /** Ein Bild irgendwo im Raum, siehe Stroke.place. */
-    drawAt({ id }: { id: number }, place: readonly number[], { alpha = 1, add = false, edge = [0, 0, 0, 0] }: Look = {}): void {
-      strokes?.push({ id, place, alpha, add, edge });
+    drawAt({ id }: { id: number }, place: readonly number[], { alpha = 1, add = false, edge = [0, 0, 0, 0], cut }: Look = {}): void {
+      strokes?.push({ id, place, alpha, add, edge, ...(cut ? { cut } : {}) });
     },
+    /** Nimmt allem bisher Gezeichneten Deckkraft: 1 lässt es stehen, 0 löscht es. edge blendet zusätzlich die Ränder der Leinwand aus. */
+    fade: (alpha: number, edge?: Look["edge"]): void => film.draw({ id: MASK }, { x: 0, y: 0, width, height }, { alpha, ...(edge ? { edge } : {}) }),
     /** Das laufende Video. fresh: Es zeigt etwas Neues, sonst bleibt das letzte Bild. */
     drawVideo: (from: HTMLVideoElement, fresh: boolean, area: Area, look?: Look): void => film.drawVideoAt(from, fresh, flat(area), look),
     drawVideoAt(from: HTMLVideoElement, fresh: boolean, place: readonly number[], look?: Look): void {

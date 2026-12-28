@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "../content";
 import { euros, HOURS, MENU, PAGE, parisNow, weekOf } from "./content";
-import { follow, frameName, LAST, stepAt, STEPS } from "./cup";
+import { FRAMES, frameName, iceAt, LAST, lidAt, pour, RESTS, stepAt, STARTS, STEPS, wanted } from "./cup";
 import { onCup } from "./menucup";
 import { windowAt } from "./page";
 
@@ -28,27 +28,60 @@ describe("Fenster im Spiegel", () => {
 
 describe("Becher", () => {
   it("holt gemeinsame Bilder nur einmal", () => {
-    expect(frameName("matcha", 0)).toBe("m00.webp");
+    expect(frameName("matcha", 22)).toBe("m22.webp");
     expect(frameName("latte", 30)).toBe("m30.webp");
     expect(frameName("latte", 60)).toBe("l60.webp");
-    expect(frameName("sesam", 10)).toBe("m10.webp");
-    expect(frameName("sesam", 23)).toBe("s23.webp");
+    expect(frameName("sesam", 22)).toBe("m22.webp");
+    expect(frameName("sesam", 24)).toBe("s24.webp");
   });
   it("hat jedes Bild, das die Seite anfragt", () => {
-    const missing = (["matcha", "sesam", "latte"] as const).flatMap((d) => Array.from({ length: LAST + 1 }, (_, i) => frameName(d, i)))
+    const missing = (["matcha", "sesam", "latte"] as const).flatMap((d) => FRAMES.map((i) => frameName(d, i)))
+      .concat("eis.webp", "deckel.webp", "leer-hinten.webp", "leer-vorn.webp")
       .filter((n) => !pictures.has(n));
     expect([...new Set(missing)]).toEqual([]);
   });
-  it("füllt sich gleichmäßig, auch wenn jemand springt", () => {
-    let at = 0;
-    let most = 0;
-    for (let i = 0; i < 400; i++) {
-      const next = follow(at, LAST, 1 / 60);
-      most = Math.max(most, next - at);
-      at = next;
+  /** Alle Stellen auf dem Weg von from nach to, 60 Mal je Sekunde. */
+  const way = (from: number, to: number) => {
+    const all = [from];
+    for (let m = { at: from, speed: 0 }; m.at !== to && all.length < 1000; all.push(m.at)) m = pour(m, to, 1 / 60);
+    return all;
+  };
+  it("läuft jeden Schritt gleichmäßig durch und kommt genau an", () => {
+    for (let s = 0; s < 4; s++) {
+      const all = way(RESTS[s]!, RESTS[s + 1]!);
+      expect(all.at(-1)).toBe(RESTS[s + 1]);
+      expect(all.length / 60).toBeGreaterThan(1);
+      expect(all.length / 60).toBeLessThan(2.4);
+      const steps = all.slice(1).map((v, i) => v - all[i]!);
+      steps.slice(0, -1).forEach((v, i) => expect(Math.abs(steps[i + 1]! - v)).toBeLessThan(0.07)); // kein Ruck
+      expect(Math.min(...steps)).toBeGreaterThan(0);
     }
-    expect(at).toBeCloseTo(LAST, 0);
-    expect(most).toBeLessThan(1); // nie ein ganzes Bild auf einmal übersprungen
+  });
+  it("überspringt auch dann kein Bild, wenn jemand ganz schnell durchscrollt", () => {
+    const all = way(0, LAST);
+    expect(all.length / 60).toBeLessThan(4);
+    all.slice(1).forEach((v, i) => expect(v - all[i]!).toBeLessThan(1.1));
+    expect(way(LAST, 0).at(-1)).toBe(0);
+  });
+  it("löst Schritte beim Scrollen aus, ohne an der Grenze zu flackern", () => {
+    expect(wanted(-0.5, 0)).toBe(0);
+    STARTS.forEach((s, i) => expect(wanted(s, i)).toBe(i + 1));
+    expect(wanted(1, 0)).toBe(4);
+    expect(wanted(STARTS[2] - 0.03, 3)).toBe(3); // ein Stück zurück ändert nichts
+    expect(wanted(STARTS[2] - 0.1, 3)).toBe(2);
+  });
+  it("lässt Eis und Deckel ohne Sprung an ihren Platz fallen", () => {
+    for (let k = 0; k < 7; k++) {
+      expect(iceAt(k, 0)).toBeNull();
+      expect(iceAt(k, RESTS[1])).toEqual({ up: 0, turn: 0 });
+      for (let at = 0; at < RESTS[1]; at += 0.25) {
+        const [a, b] = [iceAt(k, at), iceAt(k, at + 0.25)];
+        if (a && b) expect(Math.abs(a.up - b.up)).toBeLessThan(0.06);
+        else if (b) expect(b.up).toBeGreaterThan(0.9); // taucht über dem Bild auf, nicht mitten darin
+      }
+    }
+    expect(lidAt(RESTS[3])).toBeCloseTo(0.46);
+    expect(lidAt(LAST)).toBe(0);
   });
   it("nennt den richtigen Schritt", () => {
     STEPS.forEach((s, i) => expect(stepAt(s)).toBe(i));

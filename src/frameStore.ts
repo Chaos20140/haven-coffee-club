@@ -97,6 +97,11 @@ export class FrameStore<R, B extends { close(): void }> {
     this.pump();
   }
 
+  /** Genau dieses Bild, falls es schon entpackt ist. */
+  exact(index: number): B | null {
+    return this.bitmaps.get(index) ?? null;
+  }
+
   nearest(index: number): B | null {
     const close = this.closest(this.bitmaps.keys(), index);
     return close === null ? null : this.bitmaps.get(close)!;

@@ -1,5 +1,5 @@
 /**
- * Die Lavalampe in Kaffeebraun: weiche Kugeln, die ineinanderlaufen, und unten ein See, aus dem sie aufsteigen.
+ * Die Lavalampe in Kaffeebraun: weiche Kugeln, die ineinanderlaufen. Eine zweite Leinwand in der Fußzeile zeigt den See, aus dem sie aufsteigen.
  * Große Schrift liegt mit im Bild. Zieht eine Kugel darüber, wird die Schrift darin hell und wölbt sich wie unter einer Linse.
  *
  * Damit das auch am Handy flüssig läuft, wird in zwei Schritten gerechnet: Erst entsteht ein kleines Zwischenbild, das nur sagt,
@@ -33,16 +33,16 @@ void main(){
     join(d,g,tone,rad,e,v/max(far,1.),b.w,b.z);
   }
   if(uPool<1e4){
-    float a=p.x*.0061+uTime*.55,b=p.x*.0127-uTime*.8,e=uPool+9.*sin(a)+6.*sin(b)-p.y;
+    float a=p.x*.0061+uTime*.3,b=p.x*.0127-uTime*.42,e=uPool+6.*sin(a)+3.5*sin(b)-p.y;
     light*=1.-.8*exp(-max(e,0.)/47.);
-    join(d,g,tone,rad,e,vec2(.055*cos(a)+.076*cos(b),-1),0.,130.);
+    join(d,g,tone,rad,e,vec2(.037*cos(a)+.044*cos(b),-1),0.,130.);
   }
   shape=vec4(d,g,tone);look=vec4(clamp(-d/(rad*.96),0.,1.),light,0,1);
 }`;
 
 const COLOR = `#version 300 es
 precision highp float;
-uniform vec2 uSize, uGrid; uniform float uScale, uTextAlpha, uLens;
+uniform vec2 uSize, uGrid; uniform float uScale, uTextAlpha, uLens, uOpen;
 uniform vec4 uTextBox; uniform vec3 uBack; uniform sampler2D uShape, uLook, uText;
 out vec4 color;
 const vec3 C0=vec3(42,18,10)/255., C1=vec3(84,42,23)/255., C2=vec3(140,78,45)/255., C3=vec3(196,138,86)/255., C4=vec3(236,205,163)/255., CREAM=vec3(255,247,232)/255.;
@@ -56,8 +56,11 @@ void main(){
   float m=0.;
   if(uTextAlpha>0.){vec2 q=(p-bend-uTextBox.xy)/uTextBox.zw;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)m=texture(uText,q).a*uTextAlpha;}
   vec3 c=vec3(0);
-  // Außen: Grund mit weichem Schatten
-  if(inside<1.)c=mix(uBack*mix(vec3(.93,.83,.70),vec3(1),k.y),C0,m);
+  const vec3 SHADE=vec3(.93,.83,.70);
+  // Außen: Grund mit weichem Schatten. Offen (uOpen) bleibt der Grund durchsichtig, nur der Schatten liegt darauf und läuft oben aus.
+  float veil=uOpen>0.?(1.-k.y)*smoothstep(0.,uOpen,p.y):1.;
+  if(uOpen>0.)c=uBack*SHADE*veil;
+  else if(inside<1.)c=mix(uBack*mix(SHADE,vec3(1),k.y),C0,m);
   // Innen: gewölbt, Licht von links oben, warmer Schein von unten
   if(inside>0.){
     const vec3 L=vec3(-.4352,-.7253,.5319),H=vec3(-.2486,-.4144,.8755); // H: halb zwischen Licht und Auge
@@ -69,14 +72,15 @@ void main(){
     c=mix(c,mix(ball,CREAM,m),inside);
   }
   c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
-  color=vec4(c,1);
+  color=vec4(c,mix(veil,1.,inside));
 }`;
 
 /** Große Schrift, die im Bild mitläuft. Die Zeilen stehen auch als echter Text in der Seite, dort nur durchsichtig. */
 type Words = { box: HTMLElement; lines: HTMLElement[]; texture: WebGLTexture | null; pad: number; width: number; height: number };
 
-export function createLava(canvas: HTMLCanvasElement) {
-  const s = createGraphics(canvas, [SHAPE, COLOR]);
+/** open: Der Grund bleibt durchsichtig, so viele Pixel läuft der Schatten oben aus. 0: Die Leinwand malt den Grund selbst. */
+export function createLava(canvas: HTMLCanvasElement, open = 0) {
+  const s = createGraphics(canvas, [SHAPE, COLOR], { alpha: open > 0 });
   if (!s) return null;
   const { gl } = s;
   const [shape, color] = s.programs as [(typeof s.programs)[0], (typeof s.programs)[0]];
@@ -205,6 +209,7 @@ export function createLava(canvas: HTMLCanvasElement) {
       color.set("uScale", canvas.height / height);
       color.set("uBack", o.back[0]! / 255, o.back[1]! / 255, o.back[2]! / 255);
       color.set("uLens", o.lens);
+      color.set("uOpen", open);
       const w = o.text ? words[o.text.index] : undefined;
       if (o.text && w?.texture && o.text.alpha > 0) {
         gl.activeTexture(gl.TEXTURE2);

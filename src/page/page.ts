@@ -8,7 +8,7 @@ import { button, el, image, outside } from "../dom";
 import { language, onLanguage, say } from "../language";
 import { smoothstep } from "../timeline";
 import { euros, HOURS, MAPS, MENU, OPENED, PAGE, parisNow, POUR, weekOf, type MenuItem } from "./content";
-import { createCup, LAST, stepAt } from "./cup";
+import { createCup, stepAt } from "./cup";
 import { LINKS, type PageId } from "./header";
 import { BLOBS, createLava, type Blob } from "./lava";
 import { createMenuCup, onCup } from "./menucup";
@@ -243,7 +243,10 @@ export function createPage(host: Host) {
   };
   const line = (text: () => string) => say(el("span"), text);
   const column = (title: () => string, ...lines: Node[]) => el("div", "", say(el("h3"), title), el("ul", "", ...lines.map((n) => el("li", "", n))));
+  const lakeCanvas = el("canvas", "lake");
+  lakeCanvas.setAttribute("aria-hidden", "true");
   const foot = el("footer", "",
+    lakeCanvas,
     say(el("p", "bye"), () => t().bye),
     el("div", "columns",
       column(() => t().nav.visit, line(() => t().address),
@@ -282,6 +285,8 @@ export function createPage(host: Host) {
   fluid?.addWords(hello, [...hello.children] as HTMLElement[]);
   fluid?.addWords(slogan, [...slogan.children] as HTMLElement[]);
   const unit = () => Math.sqrt(width * height);
+  /** Eine Bewegung, die ruckweise ankommt, weich nachziehen. Weite Sprünge gehen sofort. */
+  const glide = (from: number, to: number, far: number) => still() || Math.abs(to - from) > far || Math.abs(to - from) < 0.0004 ? to : from + (to - from) * (1 - Math.exp(-tickTime * 13));
 
   // ---- Wo alles liegt: einmal gemessen, beim Scrollen nur noch gerechnet. In jedem Bild neu zu messen hält Handys auf. ----
   type Place = { top: number; height: number };
@@ -315,13 +320,17 @@ export function createPage(host: Host) {
     const top = p.top - scrolled;
     return { top, bottom: top + p.height, height: p.height };
   };
-  /** Lage eines angehefteten Teils im Fenster. */
+  /**
+   * Wo ein Teil im Fenster steht, solange sein Abschnitt angeheftet ist. Die Leinwand zeichnet immer an diese Stelle, auch während der
+   * Abschnitt herein- oder hinausscrollt: Das Handy scrollt sofort, die Leinwand erst ein paar Bilder später. Was mitlaufen soll, wackelt also.
+   */
   const partAt = (part: HTMLElement) => {
     const p = parts.get(part)!;
-    const s = at(p.section);
-    const top = !p.sticky ? s.top + p.off : s.top > 0 ? s.top : Math.min(0, s.bottom - p.box);
-    return { x: p.x, y: top + p.y, w: p.w, h: p.h };
+    return { x: p.x, y: p.y + (p.sticky ? 0 : at(p.section).top + p.off), w: p.w, h: p.h };
   };
+  /** Wie weit ein Abschnitt schon da ist und wie weit er schon wieder hinaus ist, je 0 bis 1. */
+  const come = (box: HTMLElement) => clamp(1 - at(box).top / height);
+  const left = (box: HTMLElement) => clamp(1 - at(box).bottom / height);
   // Anteil der Breite, Größe, Startpunkt, Tempo, Farbe
   const FLOAT: [number, number, number, number, number][] = [
     [0.74, 0.165, 0.4, 0.13, 0.42], [0.24, 0.125, 2.6, 0.11, 0.3], [0.52, 0.1, 4.4, 0.15, 0.56], [0.9, 0.09, 3.3, 0.17, 0.7], [0.08, 0.075, 5.4, 0.16, 0.6],
@@ -333,20 +342,19 @@ export function createPage(host: Host) {
     const a = phase + t * speed;
     return { x: width * (x + 0.035 * Math.sin(a * 2.3 + i)), y: height * (0.52 - 0.6 * Math.cos(a)), r: unit() * r * (1 + 0.07 * Math.sin(a * 3.1)), tone };
   };
-  /** Kleine Kugeln am Rand, damit Text lesbar bleibt. */
-  const edge = (i: number, t: number, box: HTMLElement): Blob => {
-    if (i < 1 || i > 5) return { ...lamp(i, t), r: 0 };
+  /** Kleine Kugeln am Rand, damit Text lesbar bleibt. Sie schweben im Fenster, der Text zieht an ihnen vorbei. */
+  const edge = (i: number, t: number): Blob => {
+    if (i < 1 || i > 4) return { ...lamp(i, t), r: 0 };
     const [, r, phase, speed, tone] = FLOAT[i]!;
-    const b = at(box);
     const right = i % 2 === 1;
-    const y = b.top + b.height * (0.12 + 0.17 * i) + 40 * Math.sin(phase + t * speed * 2);
+    const y = height * (0.02 + 0.22 * i + 0.05 * Math.sin(phase + t * speed * 1.6));
     const size = Math.min(unit() * r * 0.62, free * 1.5);
     const out = Math.max(size - free * 0.62, size * 0.12) + 5 * Math.sin(t * speed * 3 + i);
     return { x: right ? width + out : -out, y, r: size, tone };
   };
-  const visitAt = () => progress(visit);
+  let visitAt = 0; // wie weit die Karte ist, weich nachgezogen
   const target = () => { // Mitte und Größe der Kugel, die zur Karte wird
-    const q = visitAt();
+    const q = visitAt;
     const open = smoothstep(0.44, 0.76, q);
     const far = Math.hypot(width, height) * 0.62;
     const from = Math.max(1.18, 1.03 + (unit() * 0.2) / width); // am Anfang ganz draußen, sonst läge sie auf den Preisen
@@ -358,7 +366,7 @@ export function createPage(host: Host) {
       box: pour, ground: () => hex(POUR[drink].ground), stiff: 0.35,
       blobs(i, t) {
         const g = partAt(cupCanvas);
-        if (i === 0) return { x: g.x + g.w / 2, y: g.y + g.h * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.h * 0.41, width * 0.42), tone: POUR[drink].ball };
+        if (i === 0) return { x: g.x + g.w / 2, y: g.y + g.h * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.h * 0.41, width * 0.42) * (1 - smoothstep(0, 0.42, left(pour))), tone: POUR[drink].ball };
         if (i > 3) return { ...lamp(i, t), r: 0 };
         // Drei kleine lösen sich links und oben aus der großen und sinken wieder hinein. Rechts steht der Text.
         const a = [0, 2.75, 3.95, 4.9][i]! + 0.16 * Math.sin(t * 0.21 + i * 2);
@@ -369,7 +377,7 @@ export function createPage(host: Host) {
         return { x: g.x + g.w / 2 + Math.cos(a) * far, y: narrow.matches ? Math.max(y, g.y + r + 6) : y, r, tone: [0, 0.5, 0.72, 0.62][i]! }; // hochkant steht über dem Becher Text
       },
     },
-    { box: menu, text: true, ground: () => hex("#fbeace"), stiff: 0.6, blobs: (i, t) => edge(i, t, menu) },
+    { box: menu, text: true, ground: () => hex("#fbeace"), stiff: 0.6, blobs: edge },
     {
       box: visit, ground: () => hex("#f6ddb5"), stiff: 0.7,
       blobs(i, t) {
@@ -381,16 +389,23 @@ export function createPage(host: Host) {
         return { ...lamp(i, t), r: lamp(i, t).r * 0.62 * gone };
       },
     },
-    { box: reviews, text: true, ground: () => hex("#fff7e8"), stiff: 0.6, blobs: (i, t) => edge(i, t, reviews) },
-    {
-      box: foot, ground: () => hex("#fff7e8"), stiff: 0.8,
-      blobs(i, t) { // steigen aus dem Kaffeesee auf und sinken zurück
-        const [x, r, phase, speed] = FLOAT[i]!;
-        const up = Math.sin(phase + t * speed * 2.2);
-        return { x: width * x, y: at(foot).top + 40 - up * unit() * 0.14, r: unit() * r * 0.55, tone: 0.02 };
-      },
-    },
+    { box: reviews, text: true, ground: () => hex("#fff7e8"), stiff: 0.6, blobs: edge },
+    { box: foot, ground: () => hex("#fff7e8"), stiff: 0.6, blobs: (i, t) => ({ ...lamp(i, t), r: 0 }) }, // hier ist der See, er hat seine eigene Leinwand
   ];
+
+  // ---- Der Kaffeesee der Fußzeile ----
+  const lake = fluid && createLava(lakeCanvas, 90);
+  const LAKE = { height: 440, level: 306 }; // wie .lake in page.css
+  const drops: Blob[] = FLOAT.map(() => ({ ...NONE }));
+  /** Kugeln steigen langsam aus dem Kaffee auf und sinken zurück. Hängt nur von der Zeit ab, nie vom Scrollen. */
+  function pourLake(): void {
+    FLOAT.forEach(([x, big, phase, speed], i) => {
+      const r = Math.min(unit(), 900) * big * 0.55;
+      const up = Math.sin(phase + clockwork * speed * 1.5);
+      drops[i] = { x: width * (x + 0.02 * Math.sin(clockwork * speed + i)), y: LAKE.level + 34 - up * Math.min(unit() * 0.13, 110), r, tone: 0.02 };
+    });
+    lake?.draw(drops, { time: clockwork, pool: LAKE.level, back: hex("#fff7e8"), text: null, lens: 0 });
+  }
   const blobs: Blob[] = Array.from({ length: BLOBS }, () => ({ ...NONE }));
   const pointer = { x: -1e4, y: -1e4 };
   if (matchMedia("(any-hover: hover)").matches) addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
@@ -406,6 +421,14 @@ export function createPage(host: Host) {
   let tint = "";
   // Kommt das Gerät nicht mit, wird gröber gerechnet. Bringt das nichts (Stromsparen erlaubt nur 30 Bilder), gilt wieder volle Schärfe.
   const pace = { sum: 0, count: 0, before: 0, tries: 0 };
+  const sharpen = (share: number) => {
+    fluid?.setQuality(share);
+    lake?.setQuality(share);
+  };
+  /** Farbe unter Kopfleiste und Becher. Nur dort setzen, wo sie gebraucht wird, und nur wenn sie sich ändert: Sonst rechnet der Browser die ganze Seite neu. */
+  const colour = (next: string) => {
+    if (next !== tint) for (const e of [host.bar, orb]) e.style.setProperty("--ground", tint = next);
+  };
   function watchPace(dt: number): void {
     if (!fluid || pace.tries > 3) return;
     pace.sum += dt;
@@ -415,14 +438,25 @@ export function createPage(host: Host) {
     if (mean < 0.021) return;
     if (pace.before && mean > pace.before * 0.93) {
       pace.tries = 9;
-      return fluid.setQuality(1);
+      return sharpen(1);
     }
     pace.before = mean;
     pace.tries++;
-    fluid.setQuality(0.78 ** pace.tries);
+    sharpen(0.78 ** pace.tries);
   }
+  let skipped = 0; // Zeit seit dem letzten Zeichnen
   function pourLava(dt: number): void {
     if (!fluid) return;
+    // Ganz verdeckt von Stadtplan oder Fußzeile: nichts zu zeichnen
+    const v = at(visit);
+    const f = at(foot);
+    // Am Ende der Seite schaut am iPhone unter der Leiste des Browsers hervor, was dahinter liegt. Dort soll es dunkel weitergehen.
+    lava.classList.toggle("done", f.bottom < height + 8 && f.top < -140);
+    if (f.top < 0) colour("var(--espresso)");
+    if (f.top < -140 || (v.top <= 0 && v.bottom >= height && target().open >= 1)) {
+      settled = false;
+      return;
+    }
     const shares: number[] = scenes.map((s) => {
       const r = at(s.box);
       return clamp((Math.min(r.bottom, height) - Math.max(r.top, 0)) / height);
@@ -439,6 +473,11 @@ export function createPage(host: Host) {
     // Neben Text wandern die Kugeln nicht hinüber, sonst lägen sie auf der Schrift: Sie schrumpfen und wachsen am neuen Ort wieder.
     const beside = scenes.some((s, k) => s.text && shares[k]! > 0);
     const main = shares.indexOf(Math.max(...shares));
+    // Neben Text ziehen die Kugeln so langsam, dass jedes zweite Bild reicht. Das lässt dem Handy Luft zum Scrollen.
+    skipped += dt;
+    if (scenes[main]!.text && skipped < 0.03) return;
+    dt = skipped;
+    skipped = 0;
     const other = scenes.findIndex((s, k) => !s.text && shares[k]! > 0);
     const grown = beside ? smoothstep(0.08, 0.75, Math.abs((2 * shares[main]!) / sum - 1)) : 1;
     for (let i = 0; i < BLOBS; i++) {
@@ -475,27 +514,26 @@ export function createPage(host: Host) {
       b.tone += (want.tone - b.tone) * k;
     }
     settled = true;
-    const sloganNear = at(visit).top < height && !still();
-    const lake = at(foot).top;
-    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, opened());
+    const sloganNear = v.top < height && !still();
+    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * (1 - smoothstep(0, 0.34, left(start)));
+    const sloganShown = smoothstep(0.62, 0.95, come(visit)) * (1 - smoothstep(0.62, 0.72, visitAt));
     const words = partAt(sloganNear ? slogan : hello);
     fluid.draw(blobs, {
-      time: clockwork, pool: lake + 6, back,
-      text: { index: Number(sloganNear), x: words.x, y: words.y, alpha: sloganNear ? 1 - smoothstep(0.62, 0.72, visitAt()) : helloShown }, lens: Math.min(26, unit() * 0.026),
+      time: clockwork, pool: Infinity, back,
+      text: { index: Number(sloganNear), x: words.x, y: words.y, alpha: sloganNear ? sloganShown : helloShown }, lens: Math.min(26, unit() * 0.026),
     });
-    // Nur dort setzen, wo die Farbe gebraucht wird, und nur wenn sie sich ändert: Sonst rechnet der Browser die ganze Seite neu.
-    const next = lake < 0 ? "var(--espresso)" : `rgb(${back.map(Math.round).join(" ")})`;
-    if (next !== tint) for (const e of [host.bar, orb]) e.style.setProperty("--ground", tint = next);
-    watchPace(dt);
+    if (f.top >= 0) colour(`rgb(${back.map(Math.round).join(" ")})`);
+    if (!scenes[main]!.text) watchPace(dt);
   }
 
   /** Wie weit das Fenster im Spiegel offen ist, 0 bis 1. */
   const opened = () => clamp((scrolled - host.end()) / (height * THROUGH));
+  let seenOpen = 0; // dasselbe, weich nachgezogen: So weit ist es zu sehen
 
   let clip = "";
   let windowed = "";
   function openWindow(): void {
-    const t = opened();
+    const t = seenOpen = glide(seenOpen, opened(), 0.6);
     const seen = t > 0 ? 1 : host.strength();
     const key = `${t} ${seen} ${width} ${height}`;
     if (key === windowed) return;
@@ -518,8 +556,8 @@ export function createPage(host: Host) {
   let passing = 0;
   function sections(): void {
     if (near(pour)) {
-      const p = progress(pour);
-      cup.update(clamp((p - 0.04) / 0.84) * LAST, tickTime, still());
+      const { top, height: long } = at(pour);
+      cup.update(-top / Math.max(1, long - height), tickTime, still());
       const n = stepAt(Math.round(cup.at));
       if (shownStep !== drink + n) {
         shownStep = drink + n;
@@ -549,6 +587,7 @@ export function createPage(host: Host) {
         if (gap < 200 && (passing > 0.09 || still())) serve(rows[best]!.item);
       }
     }
+    visitAt = glide(visitAt, progress(visit), 0.4);
     if (near(visit)) {
       const { q, open, x, y, r } = target();
       const ring = Math.max(r - unit() * 0.022, 0);
@@ -614,7 +653,7 @@ export function createPage(host: Host) {
   return {
     go,
     /** Ganz durch den Spiegel, die Bühne darunter ist verdeckt. */
-    get covers() { return opened() >= 1; },
+    get covers() { return seenOpen >= 1; },
     get past() { return scrollY - host.end(); },
     /** Alle Becher holen, zuerst die neun kleinen Bilder der Speisekarte. */
     prepare(): void {
@@ -640,7 +679,9 @@ export function createPage(host: Host) {
       laidOut = true;
       settled = false;
       fluid?.resize(w, h);
+      lake?.resize(w, LAKE.height);
       measure();
+      pourLake(); // schon fertig, bevor jemand unten ankommt
     },
     /** Text hat sich geändert (Schrift geladen, andere Sprache): neu messen und die große Schrift neu malen. */
     written(): void {
@@ -658,6 +699,7 @@ export function createPage(host: Host) {
       if (!still()) clockwork += dt;
       sections();
       pourLava(dt);
+      if (at(foot).top < height + 320) pourLake();
     },
   };
 }
