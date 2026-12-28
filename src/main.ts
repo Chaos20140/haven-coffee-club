@@ -5,6 +5,8 @@ import { DRINKS } from "./content";
 import { coverRect, createIntro, SIGN, type Format } from "./intro";
 import { createLoops } from "./loops";
 import { createOverlays } from "./overlays";
+import { createHeader } from "./page/header";
+import { createPage, THROUGH } from "./page/page";
 import { createSeatView, type SeatView } from "./seatView";
 import { at, coverFov, cropAt, FRAME_COUNT, lookFreedom, progressOfDrink, progressOfScene, SCENES, smoothstep, STILLS, TOTAL_SCREENS, type SceneId } from "./timeline";
 
@@ -59,11 +61,23 @@ const overlays = createOverlays(stage, $("header"), base, {
     seat?.setCup(id);
     travel(progressOfScene(4), 7000);
   },
-  languageChanged() {
-    labelled = "";
-    dirty = true;
-  },
+  through: () => scrollTo({ top: walkLength() + height * THROUGH, behavior: stills() ? "instant" : "smooth" }),
 });
+/** So weit scrollt man durch den Laden, in Pixeln. Danach geht es durch den Spiegel. */
+const walkLength = () => Math.round(height * TOTAL_SCREENS);
+let mirrorShown = 0;
+const page = createPage({
+  base,
+  root: $("page"),
+  end: walkLength,
+  mirror: overlays.mirror,
+  strength: () => mirrorShown,
+  calm,
+  toStart: () => jump(0),
+  drink: overlays.drink,
+  mark: (id, reading) => head.mark(id, reading),
+});
+const head = createHeader($("header"), base, page.go);
 
 const wantedFormat = (): Format => (height > width ? "hoch" : "quer");
 
@@ -115,12 +129,12 @@ async function loadStations(next: Format): Promise<void> {
 }
 
 function readScroll(): number {
-  const room = track.offsetHeight - stage.offsetHeight;
+  const room = walkLength();
   return room > 0 ? Math.min(Math.max(scrollY / room, 0), 1) : 0;
 }
 
 function scrollToProgress(p: number): void {
-  scrollTo({ top: p * (track.offsetHeight - stage.offsetHeight), behavior: "instant" });
+  scrollTo({ top: p * walkLength(), behavior: "instant" });
 }
 
 /** Geht von selbst weiter, zum Beispiel mit dem Getränk zum Tisch. Jede eigene Eingabe hält an. */
@@ -151,14 +165,17 @@ function placeLayers(): void {
 
 function layout(): void {
   const keep = target;
+  const back = page.anchor(); // hinter dem Spiegel bleibt der Abschnitt stehen, nicht die Stelle im Laden
   width = stage.clientWidth;
   height = stage.clientHeight;
-  track.style.height = `${Math.round(height * (TOTAL_SCREENS + 1))}px`;
+  track.style.height = `${walkLength() + Math.round(height * (THROUGH + 1))}px`;
   const ratio = Math.min(devicePixelRatio, 2, 1920 / width);
   film.width = Math.round(width * ratio);
   film.height = Math.round(height * ratio);
   seat?.resize(width, height, ratio);
-  scrollToProgress(keep); // Szene behalten, wenn das Handy gedreht wird
+  page.resize(width, height);
+  if (back) back();
+  else scrollToProgress(keep); // Szene behalten, wenn das Handy gedreht wird
   target = shown = keep;
   if (!store || wantedFormat() !== format) openStore(wantedFormat());
   placeLayers();
@@ -280,6 +297,7 @@ function draw(resting: boolean): void {
   seatCanvas.hidden = !showSeat;
   stage.classList.toggle("look", showSeat);
   overlays.update(s, real);
+  mirrorShown = s.scene === 5 ? real : 0;
   label(s.scene, real, showSeat);
 }
 
@@ -314,16 +332,18 @@ function tick(now: number): void {
   } else still++;
   // Den Rundumblick im Stillstand vorbereiten: Mitten in der Fahrt würde das kurz ruckeln.
   if (still >= 20 && store.loaded > 0.2) startSeat();
+  if (store.loaded > 0.95 || at(shown).scene > 3) page.prepare(); // die Becherbilder erst, wenn die Fahrt da ist
   if (still === 1) dirty = true; // Zum Stillstand ein scharfes Bild statt einer Überblendung
   // Bleibt jemand an einer Station stehen, bewegen sich die Leute dort weiter.
   const here = at(shown);
-  const stay = still >= 8 && !intro && !stills() && !document.hidden && here.real === 1 && stations.has(here.scene);
+  const stay = still >= 8 && !page.covers && !intro && !stills() && !document.hidden && here.real === 1 && stations.has(here.scene);
   if (loops.update(format, stay ? here.scene : null, dt)) dirty = true;
   if (seat?.live(here.seat !== null && !stills() && !document.hidden, dt)) dirty = true;
   if (dirty) {
     dirty = false;
     draw(gap === 0);
   }
+  page.update(dt);
   requestAnimationFrame(tick);
 }
 
@@ -361,8 +381,10 @@ calm.addEventListener("change", () => {
 // Nach dem Neuladen an derselben Stelle weitermachen. Der Browser kann das nicht selbst, die Länge der Seite steht erst jetzt fest.
 const PLACE = "haven-stelle";
 history.scrollRestoration = "manual";
+let behind = 0; // so viele Bildschirmhöhen hinter dem Spiegel
 try {
   target = shown = Math.min(Math.max(Number(sessionStorage.getItem(PLACE)) || 0, 0), 1);
+  behind = Math.max(Number(sessionStorage.getItem(`${PLACE}-dahinter`)) || 0, 0);
 } catch { /* Speicher gesperrt: dann eben von vorn */ }
 
 /** Das Intro läuft nur am Eingang. Wer mitten im Laden neu lädt, macht dort weiter. */
@@ -370,8 +392,8 @@ const AT_DOOR = 0.002;
 function startIntro(): void {
   const root = $("intro");
   if (target > AT_DOOR) return root.remove();
-  const page = [bar, track];
-  for (const e of page) e.inert = true;
+  const below = [bar, track, $("page")];
+  for (const e of below) e.inert = true;
   const { loading, skip } = overlays.t();
   intro = createIntro(root, {
     base,
@@ -385,7 +407,7 @@ function startIntro(): void {
       return { ...r, y: r.y + dropAt(0) };
     },
     onDone() {
-      for (const e of page) e.inert = false;
+      for (const e of below) e.inert = false;
       intro = null;
       dirty = true;
     },
@@ -393,7 +415,12 @@ function startIntro(): void {
 }
 startIntro();
 addEventListener("pagehide", () => {
-  try { sessionStorage.setItem(PLACE, String(target)); } catch { /* dito */ }
+  try {
+    sessionStorage.setItem(PLACE, String(target));
+    sessionStorage.setItem(`${PLACE}-dahinter`, String(Math.max(page.past / height, 0)));
+  } catch { /* dito */ }
 });
 layout();
+if (target === 1 && behind > 0) scrollTo({ top: walkLength() + behind * height, behavior: "instant" });
+void document.fonts.ready.then(page.written); // die große Schrift neu malen, sobald sie geladen ist
 requestAnimationFrame(tick);
