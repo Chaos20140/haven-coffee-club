@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRINKS, isDrink, isLanguage, LANGUAGES, pickLanguage, TEXTS } from "./content";
+import { allergens, contains, DRINKS, isDrink, isLanguage, LANGUAGES, pickLanguage, TEXTS } from "./content";
 
 describe("content", () => {
   it("nimmt die erste passende Sprache des Geräts, sonst Französisch", () => {
@@ -15,6 +15,13 @@ describe("content", () => {
     expect(isDrink("matcha")).toBe(true);
     expect(isDrink("toString")).toBe(false);
     expect(isDrink(null)).toBe(false);
+  });
+
+  it("nennt Allergene in jeder Sprache", () => {
+    expect(allergens("fr", ["milk", "sesame"])).toBe("Lait, sésame");
+    expect(contains("fr", ["milk", "sesame"])).toBe("Contient du lait et du sésame.");
+    expect(contains("de", ["milk"])).toBe("Enthält Milch.");
+    expect(contains("en", [])).toBe("");
   });
 
   it("hat in jeder Sprache jeden Text", () => {

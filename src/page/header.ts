@@ -1,11 +1,16 @@
-import { INSTAGRAM } from "../content";
+import { INSTAGRAM, LANGUAGES, TEXTS, type Language } from "../content";
 import { button, el, image, outside } from "../dom";
+import { language, onLanguage, say } from "../language";
+import { PAGE } from "./content";
 
 export type PageId = "rundgang" | "karte" | "besuch" | "bewertungen";
-const LINKS: [PageId, string][] = [["rundgang", "Rundgang"], ["karte", "Speisekarte"], ["besuch", "Besuch"], ["bewertungen", "Bewertungen"]];
+/** Die Abschnitte der Seite, auch für die Fußzeile. */
+export const LINKS = [["rundgang", "tour"], ["karte", "menu"], ["besuch", "visit"], ["bewertungen", "reviews"]] as const;
+const LANGUAGE_NAMES: Record<Language, string> = { fr: "Français", en: "English", de: "Deutsch" };
 
 /** Kopfzeile der ganzen Seite: eine helle Kaffeeleiste, die auf jedem Hintergrund gleich aussieht. Am Handy klappt sie auf. */
-export function createHeader(header: HTMLElement, base: string, go: (to: PageId) => void) {
+export function createHeader(header: HTMLElement, base: string, go: (to: PageId) => void, speak: (l: Language) => void) {
+  const t = () => PAGE[language()].nav;
   const link = (id: PageId, ...inside: (Node | string)[]) => {
     const a = el("a", "", ...inside);
     a.href = `#${id}`;
@@ -16,14 +21,23 @@ export function createHeader(header: HTMLElement, base: string, go: (to: PageId)
     });
     return a;
   };
-  const home = link("rundgang", image(`${base}wortmarke.svg`, "Haven, zum Anfang"));
+  const mark = image(`${base}wortmarke.svg`);
+  const home = link("rundgang", mark);
   home.className = "home";
-  const links = LINKS.map(([id, text]) => link(id, text));
+  const links = LINKS.map(([id, key]) => say(link(id), () => t()[key]));
   const nav = el("nav", "", ...links);
-  nav.setAttribute("aria-label", "Seite");
-  const open = button("open", () => unfold(!header.classList.contains("unfolded")), el("span", "", "Menü"), el("i"));
+  // Sprachen: in der Leiste kurz, im aufgeklappten Menü ausgeschrieben
+  const tongues = LANGUAGES.map((l) => {
+    const b = button("", () => { if (l !== language()) speak(l); }, el("span", "short", l.toUpperCase()), el("span", "long", LANGUAGE_NAMES[l]));
+    b.lang = l;
+    b.setAttribute("aria-label", LANGUAGE_NAMES[l]);
+    return b;
+  });
+  const languages = el("div", "languages", ...tongues);
+  languages.setAttribute("role", "group");
+  const open = button("open", () => unfold(!header.classList.contains("unfolded")), el("span"), el("i"));
   open.setAttribute("aria-controls", "menu");
-  const menu = el("div", "menu", nav, outside("follow", INSTAGRAM, "Instagram"));
+  const menu = el("div", "menu", nav, languages, outside("follow", INSTAGRAM, "Instagram"));
   menu.id = "menu";
   const walked = el("i");
   header.append(el("div", "panel", home, menu, open, el("i", "way", walked)));
@@ -37,9 +51,15 @@ export function createHeader(header: HTMLElement, base: string, go: (to: PageId)
       else removeEventListener(type, outsideTouch);
     }
     open.setAttribute("aria-expanded", String(yes));
-    open.firstElementChild!.textContent = yes ? "Schließen" : "Menü";
+    open.firstElementChild!.textContent = yes ? t().close : t().open;
   }
-  unfold(false);
+  onLanguage(() => {
+    mark.alt = t().home;
+    nav.setAttribute("aria-label", t().label);
+    languages.setAttribute("aria-label", TEXTS[language()].language);
+    tongues.forEach((b, i) => b.setAttribute("aria-pressed", String(LANGUAGES[i] === language())));
+    unfold(false);
+  });
   addEventListener("keydown", (e) => {
     if (e.key !== "Escape" || !header.classList.contains("unfolded")) return;
     unfold(false);

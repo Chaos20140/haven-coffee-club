@@ -4,6 +4,7 @@ import { createFilm, type Area, type Film, type Picture } from "./film";
 import { FrameStore } from "./frameStore";
 import { DRINKS } from "./content";
 import { coverRect, createIntro, SIGN, type Format } from "./intro";
+import { speak } from "./language";
 import { createLoops } from "./loops";
 import { createOverlays } from "./overlays";
 import { createHeader } from "./page/header";
@@ -44,7 +45,7 @@ let target = 0; // Scrollposition von 0 bis 1
 let shown = 0; // geglättet, das ist zu sehen
 let drag = { yaw: 0, pitch: 0 };
 let dirty = true;
-let labelled = ""; // Station, Getränk und Sprache der letzten Ansage
+let labelled = ""; // Station und Getränk der letzten Ansage
 let turned = false; // hat sich am Platz schon selbst umgesehen, der Hinweis ist dann überflüssig
 let width = 0;
 let height = 0;
@@ -82,7 +83,14 @@ const page = createPage({
   bar: $("header"),
   mark: (id, reading) => head.mark(id, reading),
 });
-const head = createHeader($("header"), base, page.go);
+const head = createHeader($("header"), base, page.go, (language) => {
+  const back = page.anchor(); // andere Texte sind anders lang, der Abschnitt soll trotzdem stehen bleiben
+  speak(language);
+  back?.();
+  page.written();
+  labelled = "";
+  dirty = true;
+});
 
 const wantedFormat = (): Format => (height > width ? "hoch" : "quer");
 
@@ -247,7 +255,7 @@ function label(scene: SceneId, real: number, canLook: boolean): void {
   const t = overlays.t();
   const share = readyToWalk();
   // Höchstens eine kurze Zeile, und nur solange sie hilft.
-  const words = store.busy && share < 1 ? `${t.loading} ${Math.floor(share * 100)}\u202f%`
+  const words = store.busy && share < 1 ? `${t.loading} ${Math.floor(share * 100)}\u00a0%`
     : scene === 1 ? (calm.matches ? t.calm : saveData ? t.saving : "")
     : real < 0.5 ? ""
     : scene === 2 ? t.pickDrink

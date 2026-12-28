@@ -1,16 +1,8 @@
-import { DRINKS, isDrink, TEXTS, type DrinkId, type Language } from "./content";
+import { allergens, DRINKS, isDrink, TEXTS, type DrinkId } from "./content";
 import { arrow, button, el } from "./dom";
+import { language, onLanguage, say } from "./language";
+import { remember } from "./remember";
 import type { SceneId, State } from "./timeline";
-
-/** Merkt sich Kleinigkeiten nur im Browser. Ist der Speicher gesperrt, geht es ohne weiter. */
-const remember = {
-  get(key: string): string | null {
-    try { return localStorage.getItem(`haven-${key}`); } catch { return null; }
-  },
-  set(key: string, value: string): void {
-    try { localStorage.setItem(`haven-${key}`, value); } catch { /* dann eben nur für diesen Besuch */ }
-  },
-};
 
 type Actions = {
   toScene(scene: SceneId): void;
@@ -25,20 +17,12 @@ type Actions = {
 
 /** Alles, was über den Bildern liegt: Weg durch den Laden, Karte auf den Tafeln, Getränke auf der Theke, Text in den Spiegeln. */
 export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
-  // Entwurf 3 zeigt den neuen Teil nur auf Deutsch, deshalb hier auch. Danach wieder Auswahl mit pickLanguage().
-  const language: Language = "de";
   const savedDrink = remember.get("getraenk");
   let chosen: DrinkId = isDrink(savedDrink) ? savedDrink : "matcha"; // wer nichts wählt, bekommt den Matcha
-  const t = () => TEXTS[language];
-  const texts: (() => void)[] = []; // füllt alle Beschriftungen, läuft bei jedem Sprachwechsel neu
-  const say = (e: HTMLElement, text: () => string) => texts.push(() => { e.textContent = text(); });
+  const t = () => TEXTS[language()];
 
   // Der Weg durch den Laden: eine Linie mit fünf Stationen am rechten Rand. Am Handy läuft sie als Strich in der Kopfzeile.
-  const tabs = ([1, 2, 3, 4, 5] as SceneId[]).map((scene) => {
-    const name = el("span");
-    say(name, () => t().nav[scene - 1]!);
-    return button("", () => on.toScene(scene), name);
-  });
+  const tabs = ([1, 2, 3, 4, 5] as SceneId[]).map((scene) => button("", () => on.toScene(scene), say(el("span"), () => t().nav[scene - 1]!)));
   const line = el("li", "line");
   line.setAttribute("aria-hidden", "true");
   const route = el("ol", "", ...tabs.map((b) => el("li", "", b)), line);
@@ -55,8 +39,7 @@ export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
     b.append(el("span", "", d.name), el("span", "price", d.price)); // ohne Preis bleibt die Stelle leer
     list.append(el("li", "", b));
   });
-  const more = el("p");
-  say(more, () => t().more);
+  const more = say(el("p"), () => t().more);
   const sign = el("img");
   sign.src = `${base}h-zeichen.svg`;
   sign.alt = "";
@@ -64,18 +47,11 @@ export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
 
   // Station 3: die Getränke gleiten von rechts auf die Theke
   const drinks = DRINKS.map((d, i) => {
-    const taste = el("p", "taste");
+    const taste = say(el("p", "taste"), () => d.text[language()].taste);
     const facts = el("dl");
-    const row = (label: () => string, value: () => string) => {
-      const dt = el("dt");
-      const dd = el("dd");
-      say(dt, label);
-      say(dd, value);
-      facts.append(el("div", "", dt, dd));
-    };
-    say(taste, () => d.text[language].taste);
-    row(() => t().ingredients, () => d.text[language].ingredients);
-    row(() => t().allergens, () => d.text[language].allergens);
+    const row = (label: () => string, value: () => string) => facts.append(el("div", "", say(el("dt"), label), say(el("dd"), value)));
+    row(() => t().ingredients, () => d.text[language()].ingredients);
+    row(() => t().allergens, () => allergens(language(), d.contains));
     row(() => t().price, () => d.price || t().soon);
     const take = button("main", () => {
       chosen = d.id;
@@ -83,8 +59,7 @@ export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
       on.take(d.id);
     });
     say(take, () => t().take);
-    const small = el("p", "small");
-    say(small, () => t().takeNote);
+    const small = say(el("p", "small"), () => t().takeNote);
     const count = el("p", "count", `${i + 1} / ${DRINKS.length}`);
     const words = el("article", "words", el("div", "name", count, el("h2", "", d.name), taste), el("div", "details", facts, take, small));
     const picture = el("img");
@@ -100,20 +75,18 @@ export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
   const logo = el("img");
   logo.src = `${base}wortmarke.svg`;
   logo.alt = "Haven";
-  const through = button("through", on.through, "Weiter scrollen", arrow());
+  const through = button("through", on.through, say(el("span"), () => t().through), arrow());
   const mirrors = el("div", "layer mirrors", el("div", "mirror mirror-1", logo), el("div", "mirror mirror-2"), el("div", "mirror mirror-3", through));
 
   stage.append(boards, counter, mirrors, enter, rail);
 
-  function translate(): void {
-    document.documentElement.lang = language;
+  onLanguage(() => {
+    document.documentElement.lang = language();
     document.title = t().page;
     rail.setAttribute("aria-label", t().stations);
     enter.setAttribute("aria-label", t().enter);
-    for (const fill of texts) fill();
-  }
+  });
   let scene: SceneId = 1;
-  translate();
 
   /** Sichtbar und bedienbar nur an der eigenen Station, genau so stark wie das fertige Bild. */
   function show(layer: HTMLElement, strength: number): void {

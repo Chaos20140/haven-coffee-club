@@ -3,12 +3,13 @@
  * beim Weiterscrollen wächst das Fenster auf den ganzen Bildschirm. Danach Becher, Speisekarte, Besuch, Bewertungen, Fußzeile.
  */
 import "./page.css";
-import { DRINKS, INSTAGRAM, type DrinkId } from "../content";
+import { contains, DRINKS, INSTAGRAM, type DrinkId } from "../content";
 import { button, el, image, outside } from "../dom";
+import { language, onLanguage, say } from "../language";
 import { smoothstep } from "../timeline";
-import { DAYS, HOURS, IMPRINT, MAPS, MENU, OPENED, parisNow, POUR, PRIVACY, RATING, REVIEWS, type MenuItem } from "./content";
+import { euros, HOURS, MAPS, MENU, OPENED, PAGE, parisNow, POUR, weekOf, type MenuItem } from "./content";
 import { createCup, LAST, stepAt } from "./cup";
-import type { PageId } from "./header";
+import { LINKS, type PageId } from "./header";
 import { BLOBS, createLava, type Blob } from "./lava";
 import { createMenuCup, onCup } from "./menucup";
 
@@ -49,8 +50,9 @@ const hex = (c: string): number[] => [1, 3, 5].map((i) => Number.parseInt(c.slic
 
 export function createPage(host: Host) {
   const { base, root } = host;
+  const t = () => PAGE[language()];
   const still = () => host.calm.matches;
-  const narrow = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 620px)"); // wie in page.css
+  const narrow = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 620px) and (min-height: 421px)"); // wie in page.css
   let width = 1;
   let height = 1;
 
@@ -58,9 +60,9 @@ export function createPage(host: Host) {
   const lava = el("canvas");
   lava.id = "lava";
   lava.setAttribute("aria-hidden", "true");
-  const hello = el("h2", "huge", el("span", "", "Schön, dass"), " ", el("span", "", "du da bist."));
-  const intro = el("div", "intro", el("p", "", "Kaffee, Matcha und ein Platz für dich. Bald in Paris."),
-    el("div", "actions", button("pill", () => go("karte"), "Speisekarte ansehen"), button("pill light", () => go("besuch"), "So findest du uns")));
+  const hello = el("h2", "huge", say(el("span"), () => t().hello[0]), " ", say(el("span"), () => t().hello[1]));
+  const intro = el("div", "intro", say(el("p"), () => t().lead),
+    el("div", "actions", say(button("pill", () => go("karte")), () => t().toMenu), say(button("pill light", () => go("besuch")), () => t().toVisit)));
   const hold = el("div", "hold", hello, intro);
   const start = el("section", "", hold);
   start.id = "start";
@@ -81,7 +83,6 @@ export function createPage(host: Host) {
   });
   const choice = el("div", "choice", ...choices);
   choice.setAttribute("role", "radiogroup");
-  choice.setAttribute("aria-label", "Getränk");
   choice.addEventListener("keydown", (e) => {
     const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
     if (!step) return;
@@ -92,24 +93,30 @@ export function createPage(host: Host) {
   });
   const step = el("div", "step", el("strong"), el("span"));
   const glass = el("div", "glass", cupCanvas, step);
-  const pour = el("section", "", el("div", "hold", el("div", "ask", el("h2", "", "Was trinkst du heute?"), choice, taste), glass));
+  const pour = el("section", "", el("div", "hold", el("div", "ask", say(el("h2"), () => t().ask), choice, taste), glass));
   pour.id = "becher";
   let shownStep = "";
 
   function pick(id: DrinkId): void {
     cup.pick(id, still());
     drink = id;
-    const d = DRINKS.find((x) => x.id === id)!;
-    const text = d.text.de;
-    taste.replaceChildren(text.taste, el("br"), `${text.ingredients}. Enthält ${text.allergens.replace(", ", " und ")}.`);
-    cupCanvas.setAttribute("aria-label", `Ein Becher ${d.name}, der sich beim Scrollen füllt`);
+    describe();
     choices.forEach((b) => {
       const on = b.value === id;
       b.setAttribute("aria-checked", String(on));
       b.tabIndex = on ? 0 : -1;
     });
+  }
+  /** Was neben dem Becher steht. */
+  function describe(): void {
+    const d = DRINKS.find((x) => x.id === drink)!;
+    const text = d.text[language()];
+    taste.replaceChildren(text.taste, el("br"), `${text.ingredients}. ${contains(language(), d.contains)}`);
+    cupCanvas.setAttribute("aria-label", t().filling(d.name));
+    choice.setAttribute("aria-label", t().drink);
     shownStep = "";
   }
+  onLanguage(describe);
 
   // ---- Speisekarte mit dem Becher ----
   const menuCanvas = el("canvas");
@@ -118,16 +125,16 @@ export function createPage(host: Host) {
   const tags = el("ul", "tags");
   const orb = el("div", "orb", el("div", "mug", menuCanvas, tags));
   const rows: { item: MenuItem; row: HTMLButtonElement }[] = [];
-  const groups = MENU.map((g) => el("div", "group", el("h3", "", g.group), el("ul", "", ...g.items.map((item) => {
-    const row = button("", () => serve(item), el("span", "name", item.name), el("span", "price", `${item.price} €`),
-      el("span", "what", item.what + (item.allergens ? `. Enthält ${item.allergens.replace(", ", " und ")}.` : ".")));
+  const groups = MENU.map((g) => el("div", "group", say(el("h3"), () => t().groups[g.id]), el("ul", "", ...g.items.map((item) => {
+    const row = button("", () => serve(item), say(el("span", "name"), () => t().items[item.id][0]), say(el("span", "price"), () => euros(language(), item.price)),
+      say(el("span", "what"), () => `${t().items[item.id][1]}. ${contains(language(), item.contains)}`.trim()));
     row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") serve(item); });
     row.addEventListener("focus", () => { if (row.matches(":focus-visible")) serve(item); });
     rows.push({ item, row });
     return el("li", "", row);
   }))));
-  const menu = el("section", "", el("div", "head", el("h2", "", "Speisekarte"), el("p", "", "Der Becher zeigt dir, was drin ist.")),
-    el("div", "cols", el("div", "list", ...groups, el("p", "note", "Beispielkarte. Getränke, Preise und Allergene trägt das Café noch ein.")), orb));
+  const menu = el("section", "", el("div", "head", say(el("h2"), () => t().menu), say(el("p"), () => t().menuHint)),
+    el("div", "cols", el("div", "list", ...groups, say(el("p", "note"), () => t().menuNote)), orb));
   menu.id = "karte";
   let served: MenuItem | null = null;
 
@@ -139,28 +146,33 @@ export function createPage(host: Host) {
       else r.row.removeAttribute("aria-current");
     });
     menuCup.show(item.cup);
-    tags.replaceChildren(...item.layers.map(([name, level]) => {
-      const li = el("li", "", name);
+    tagIt();
+  }
+  /** Schreibt an, was im Becher ist. */
+  function tagIt(): void {
+    tags.replaceChildren(...(served?.layers ?? []).map(([part, level]) => {
+      const li = el("li", "", t().parts[part]);
       const { side, up } = onCup(level);
       li.style.setProperty("--up", up.toFixed(3));
       li.style.setProperty("--side", side.toFixed(3));
       return li;
     }));
   }
+  onLanguage(tagIt);
 
   // ---- Not far from Haven: Schrift, dann wird eine Kugel zur Karte ----
   const slogan = el("h2", "huge", el("span", "", "Not far"), " ", el("span", "", "from Haven."));
   slogan.lang = "en";
   const pin = el("div", "pin", image(`${base}h-zeichen.svg`));
-  const plan = image(`${base}seite/karte.svg`, "Stadtplan von Paris mit der Seine", "plan");
-  const credit = outside("credit", "https://www.openstreetmap.org/copyright", "© OpenStreetMap-Mitwirkende");
+  const plan = image(`${base}seite/karte.svg`, "", "plan");
+  const credit = say(outside("credit", "https://www.openstreetmap.org/copyright"), () => t().credit);
   const sheet = el("div", "sheet", plan, pin);
   const map = el("div", "map", sheet, credit);
   const clock = el("p", "clock");
   const days = el("dl");
-  const google = button("pill light", loadGoogle, "Google-Karte laden");
-  const card = el("div", "card", el("h3", "", "Haven Coffee Club"), el("p", "", "Paris. Die genaue Adresse folgt, der Punkt auf der Karte ist ein Beispiel."), clock, days,
-    el("div", "actions", outside("pill", MAPS, "Route planen"), google), el("p", "note", "Öffnungszeiten sind Beispiele. Google erfährt erst von dir, wenn du die Karte lädst."));
+  const google = say(button("pill light", loadGoogle), () => t().loadMap);
+  const card = el("div", "card", el("h3", "", "Haven Coffee Club"), say(el("p"), () => t().where), clock, days,
+    el("div", "actions", say(outside("pill", MAPS), () => t().route), google), say(el("p", "note"), () => t().visitNote));
   const visit = el("section", "", el("div", "hold", slogan, map, card));
   visit.id = "besuch";
 
@@ -171,75 +183,88 @@ export function createPage(host: Host) {
       return;
     }
     const frame = el("iframe");
-    frame.title = "Google-Karte";
+    onLanguage(() => { frame.title = t().mapTitle; });
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups");
-    frame.src = "https://www.google.com/maps?q=Paris&ll=48.8606,2.3376&z=14&output=embed";
+    frame.src = `https://www.google.com/maps?q=Paris&ll=48.8606,2.3376&z=14&output=embed&hl=${language()}`;
     sheet.replaceWith(frame);
     credit.remove();
     google.remove();
   }
   function tellTime(): void {
     const now = parisNow(new Date());
-    clock.textContent = `In Paris ist es ${now.clock} Uhr${OPENED ? `, ${now.open ? `offen bis ${now.until} Uhr` : "gerade geschlossen"}.` : ". Wir eröffnen bald."}`;
+    clock.textContent = t().now(t().time(now.hour, now.minute)) + (!OPENED ? t().soon : now.open ? t().openUntil(now.until) : t().closed);
     clock.classList.toggle("now-open", OPENED && now.open);
-    days.replaceChildren(...DAYS.map((d, i) => {
-      const row = el("div", i === now.day ? "today" : "", el("dt", "", d), el("dd", "", `${HOURS[i]![0]} bis ${HOURS[i]![1]} Uhr`));
-      return row;
-    }));
+    days.replaceChildren(...HOURS.map((h, i) => el("div", i === now.day ? "today" : "", el("dt", "", t().days[i]!), el("dd", "", t().hours(...h)))));
   }
-  tellTime();
+  onLanguage(tellTime);
+  onLanguage(() => { plan.alt = t().plan; });
   setInterval(tellTime, 20_000);
 
   // ---- Bewertungen ----
-  const verdict = el("p", "verdict", "Noch keine Bewertung. Wir öffnen ja erst.");
+  const verdict = el("p", "verdict");
   verdict.setAttribute("aria-live", "polite");
-  const stars = el("div", "stars", ...RATING.map((text, i) => {
+  const stars = el("div", "stars", ...t().rating.map((_, i) => {
     const b = button("", () => rate(i), el("i"));
-    b.setAttribute("aria-label", `${i + 1} von 5: ${text}`);
+    onLanguage(() => b.setAttribute("aria-label", t().star(i + 1, t().rating[i]!)));
     b.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") fill(i); });
     return b;
   }));
   stars.addEventListener("pointerleave", () => fill(rated));
   let rated = -1;
+  let told = false; // hat schon getippt und liest, wie es nach der Eröffnung weitergeht
   function fill(n: number): void {
     [...stars.children].forEach((b, i) => b.classList.toggle("full", i <= n));
-    verdict.textContent = n < 0 ? "Noch keine Bewertung. Wir öffnen ja erst." : `${RATING[n]}.`;
+    told = false;
+    comment(n);
+  }
+  function comment(n: number): void {
+    verdict.textContent = n < 0 ? t().noRating : `${t().rating[n]}.${told ? ` ${t().afterRating}` : ""}`;
   }
   function rate(n: number): void {
     rated = n;
     fill(n);
-    verdict.textContent = `${RATING[n]}. Nach der Eröffnung bringt dich dieser Tipp direkt zu Google.`;
+    told = true;
+    comment(n);
   }
-  const reviews = el("section", "", el("div", "head", el("h2", "", "Wie war dein Kaffee?"), stars, verdict),
-    el("ul", "voices", ...REVIEWS.map((text, i) => el("li", "", el("p", "", text), el("div", "who", el("i"), el("span", "", `Name des Gasts ${i + 1}`), el("span", "from", "Beispiel für Google"))))));
+  onLanguage(() => comment(rated));
+  const reviews = el("section", "", el("div", "head", say(el("h2"), () => t().howWas), stars, verdict),
+    el("ul", "voices", ...t().voices.map((_, i) => el("li", "", say(el("p"), () => t().voices[i]!), el("div", "who", el("i"), say(el("span"), () => t().guest(i + 1)), say(el("span", "from"), () => t().example))))));
   reviews.id = "bewertungen";
 
   // ---- Fußzeile ----
-  const imprint = dialog("Impressum", IMPRINT);
-  const privacy = dialog("Datenschutz", PRIVACY);
-  const jump = (id: PageId, text: string) => {
-    const a = el("a", "", text);
+  const imprint = dialog(() => t().imprint, () => t().imprintRows);
+  const privacy = dialog(() => t().privacy, () => t().privacyRows);
+  const jump = ([id, key]: (typeof LINKS)[number]) => {
+    const a = say(el("a"), () => t().nav[key]);
     a.href = `#${id}`;
     a.addEventListener("click", (e) => { e.preventDefault(); go(id); });
     return a;
   };
-  const column = (title: string, ...lines: Node[]) => el("div", "", el("h3", "", title), el("ul", "", ...lines.map((n) => el("li", "", n))));
+  const line = (text: () => string) => say(el("span"), text);
+  const column = (title: () => string, ...lines: Node[]) => el("div", "", say(el("h3"), title), el("ul", "", ...lines.map((n) => el("li", "", n))));
   const foot = el("footer", "",
-    el("p", "bye", "Bis gleich im Haven."),
+    say(el("p", "bye"), () => t().bye),
     el("div", "columns",
-      column("Besuch", el("span", "", "Paris, Adresse folgt"), ...(OPENED ? ["Montag bis Freitag 8 bis 20 Uhr", "Samstag 9 bis 20, Sonntag 9 bis 19 Uhr"] : ["Wir eröffnen bald", "Öffnungszeiten folgen"]).map((x) => el("span", "", x)), outside("", MAPS, "In Google Maps öffnen")),
-      column("Seite", jump("rundgang", "Rundgang"), jump("karte", "Speisekarte"), jump("besuch", "Besuch"), jump("bewertungen", "Bewertungen")),
-      column("Kontakt", outside("", INSTAGRAM, "Instagram"), el("span", "", "E-Mail folgt")),
-      column("Rechtliches", button("text", () => imprint.showModal(), "Impressum"), button("text", () => privacy.showModal(), "Datenschutz"))),
+      column(() => t().nav.visit, line(() => t().address),
+        ...(OPENED ? weekOf(HOURS).map(([a, b, h]) => line(() => `${a === b ? t().days[a]! : t().fromTo(t().days[a]!, t().days[b]!)}, ${t().hours(...h)}`)) : [line(() => t().opening), line(() => t().hoursFollow)]),
+        say(outside("", MAPS), () => t().maps)),
+      column(() => t().site, ...LINKS.map(jump)),
+      column(() => t().contact, outside("", INSTAGRAM, "Instagram"), line(() => t().mail)),
+      column(() => t().legal, say(button("text", () => imprint.showModal()), () => t().imprint), say(button("text", () => privacy.showModal()), () => t().privacy))),
     el("div", "sign", image(`${base}wortmarke.svg`, "Haven Coffee Club")),
-    el("div", "last", el("span", "", "© 2026 Haven Coffee Club"), button("text", () => go("rundgang"), "Zurück zum Eingang")));
+    el("div", "last", el("span", "", "© 2026 Haven Coffee Club"), say(button("text", () => go("rundgang")), () => t().back)));
 
-  function dialog(title: string, rows2: [string, string][]): HTMLDialogElement {
-    const d = el("dialog", "", el("h2", "", title), el("dl", "", ...rows2.map(([k, v]) => el("div", "", el("dt", "", k), el("dd", "", v)))));
-    const close = button("pill", () => d.close(), "Schließen");
-    d.append(close);
-    d.setAttribute("aria-label", title);
+  function dialog(title: () => string, lines: () => [string, string][]): HTMLDialogElement {
+    const list = el("dl");
+    const head = say(el("h2"), title);
+    head.tabIndex = -1;
+    head.autofocus = true; // sonst springt das Fenster beim Öffnen nach unten zum Knopf
+    const d = el("dialog", "", head, list, say(button("pill", () => d.close()), () => t().nav.close));
+    onLanguage(() => {
+      list.replaceChildren(...lines().map(([k, v]) => el("div", "", el("dt", "", k), el("dd", "", v))));
+      d.setAttribute("aria-label", title());
+    });
     d.addEventListener("click", (e) => { if (e.target === d) d.close(); });
     return d;
   }
@@ -498,9 +523,9 @@ export function createPage(host: Host) {
       const n = stepAt(Math.round(cup.at));
       if (shownStep !== drink + n) {
         shownStep = drink + n;
-        const [title, line] = POUR[drink].steps[n]!;
+        const [title, text] = t().steps[POUR[drink].steps[n]!];
         step.firstElementChild!.textContent = title;
-        step.lastElementChild!.textContent = line;
+        step.lastElementChild!.textContent = text;
       }
       const f = cup.at;
       const up = f < 23 ? 0.1 : f < 51 ? 0.05 + 0.5 * smoothstep(20, 50, f) : f < 75 ? 0.55 + 0.4 * smoothstep(50, 75, f) : 1.2;
@@ -617,7 +642,7 @@ export function createPage(host: Host) {
       fluid?.resize(w, h);
       measure();
     },
-    /** Text hat sich geändert (Schrift geladen): neu messen und die große Schrift neu malen. */
+    /** Text hat sich geändert (Schrift geladen, andere Sprache): neu messen und die große Schrift neu malen. */
     written(): void {
       if (!laidOut) return;
       measure();
