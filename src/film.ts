@@ -9,6 +9,7 @@ import { createPainter, type Back, type Order, type Stroke } from "./painter";
 export type Picture = { readonly id: number; readonly width: number; readonly height: number; close(): void };
 export type Area = { x: number; y: number; width: number; height: number };
 export type Film = ReturnType<typeof createFilm>;
+type Look = Partial<Pick<Stroke, "alpha" | "add" | "edge">>;
 type Answer = { able: boolean } | { restored: true };
 
 /** Einfacher Ersatz ohne WebGL. */
@@ -27,12 +28,12 @@ function plain(canvas: HTMLCanvasElement, back: Back): (o: Order) => void {
       pen.globalCompositeOperation = "source-over";
       if (back) pen.fillStyle = `rgb(${back.join(" ")})`;
       pen[back ? "fillRect" : "clearRect"](0, 0, width, height);
-      for (const { id, area: [x, y, w, h], alpha, add } of o.strokes) {
+      for (const { id, place, alpha, add } of o.strokes) {
         const image = images.get(id);
         if (!image) continue;
         pen.globalAlpha = alpha;
         pen.globalCompositeOperation = add ? "lighter" : "source-over";
-        pen.drawImage(image, x * width, y * height, w * width, h * height);
+        pen.drawImage(image, ((place[6]! + 1) / 2) * width, ((1 - place[7]!) / 2) * height, (place[0]! / 2) * width, (-place[4]! / 2) * height);
       }
     }
   };
@@ -49,7 +50,12 @@ export function createFilm(canvas: HTMLCanvasElement, back: Back = null) {
   let waiting: Order[] | null = [];
   let send = (o: Order, _move: Transferable[] = []): void => { waiting!.push(o); };
 
+  const flat = ({ x, y, width: w, height: h }: Area) => [(2 * w) / width, 0, 0, 0, (-2 * h) / height, 0, (2 * x) / width - 1, 1 - (2 * y) / height, 1];
+  let decide = (_gl: boolean): void => {};
+
   const film = {
+    /** Wahr, sobald feststeht, dass die Grafikkarte zeichnet, falsch beim einfachen Ersatz. */
+    ready: new Promise<boolean>((done) => { decide = done; }),
     get width() { return width; },
     get height() { return height; },
     /** Kann Videos zeigen. */
@@ -70,14 +76,17 @@ export function createFilm(canvas: HTMLCanvasElement, back: Back = null) {
     },
     begin(): void { strokes = []; },
     /** Ein Bild an eine Stelle, in Bildpunkten der Leinwand. */
-    draw({ id }: { id: number }, { x, y, width: w, height: h }: Area, { alpha = 1, add = false, edge = [0, 0, 0, 0] }: Partial<Pick<Stroke, "alpha" | "add" | "edge">> = {}): void {
-      strokes?.push({ id, area: [x / width, y / height, w / width, h / height], alpha, add, edge });
+    draw: (what: { id: number }, area: Area, look?: Look): void => film.drawAt(what, flat(area), look),
+    /** Ein Bild irgendwo im Raum, siehe Stroke.place. */
+    drawAt({ id }: { id: number }, place: readonly number[], { alpha = 1, add = false, edge = [0, 0, 0, 0] }: Look = {}): void {
+      strokes?.push({ id, place, alpha, add, edge });
     },
     /** Das laufende Video. fresh: Es zeigt etwas Neues, sonst bleibt das letzte Bild. */
-    drawVideo(from: HTMLVideoElement, fresh: boolean, area: Area, look: { alpha: number; edge: Stroke["edge"] }): void {
+    drawVideo: (from: HTMLVideoElement, fresh: boolean, area: Area, look?: Look): void => film.drawVideoAt(from, fresh, flat(area), look),
+    drawVideoAt(from: HTMLVideoElement, fresh: boolean, place: readonly number[], look?: Look): void {
       if (!moves) return;
       if (fresh) video = from;
-      film.draw({ id: 0 }, area, look);
+      film.drawAt({ id: 0 }, place, look);
     },
     /** Schickt ab, was seit begin() dazukam. */
     end(): void {
@@ -106,12 +115,14 @@ export function createFilm(canvas: HTMLCanvasElement, back: Back = null) {
       send = (o, move = []) => helper.postMessage(o, move);
       remote = true;
       moves = typeof VideoFrame !== "undefined";
+      decide(true);
     } else {
       helper?.terminate();
       const painter = createPainter(canvas, back, () => film.onRestore());
       const draw = painter ?? plain(canvas, back);
       send = (o) => draw(o);
       moves = painter !== null;
+      decide(moves);
     }
     for (const o of early) send(o, "image" in o ? [o.image] : []);
   }

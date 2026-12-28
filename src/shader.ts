@@ -5,6 +5,8 @@ export type Program = {
   use(): void;
   set(name: string, ...v: number[]): void;
   setAll(name: string, values: Float32Array): void;
+  /** Eine 3-mal-3-Matrix, spaltenweise. */
+  setMatrix(name: string, values: readonly number[]): void;
   /** Welche der gebundenen Texturen der Shader unter diesem Namen liest. */
   read(name: string, unit: number): void;
 };
@@ -54,6 +56,7 @@ export function createGraphics(canvas: HTMLCanvasElement | OffscreenCanvas, sour
         else gl.uniform4f(at, v[0]!, v[1]!, v[2]!, v[3]!);
       },
       setAll: (name, values) => gl.uniform4fv(place(name), values),
+      setMatrix: (name, values) => gl.uniformMatrix3fv(place(name), false, values),
       read: (name, unit) => gl.uniform1i(place(name), unit),
     };
   });

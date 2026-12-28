@@ -5,10 +5,11 @@
 import { createGraphics } from "./shader";
 
 type Four = readonly [number, number, number, number];
-/** Ein Bild (0 ist das laufende Video) an einer Stelle: links, oben, Breite, Höhe als Anteil der Leinwand. */
+/** Ein Bild (0 ist das laufende Video) an einer Stelle. */
 export type Stroke = {
   id: number;
-  area: Four;
+  /** 3-mal-3-Matrix, spaltenweise: macht aus einer Stelle im Bild (0 bis 1, links oben beginnend) die Stelle auf der Leinwand (-1 bis 1, y nach oben). */
+  place: readonly number[];
   alpha: number;
   /** Zum Bild darunter addieren statt es zu verdecken. */
   add: boolean;
@@ -23,8 +24,8 @@ export type Order =
 export type Back = readonly [number, number, number] | null;
 
 const PLACE = `#version 300 es
-uniform vec4 uArea; out vec2 uv;
-void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1);gl_Position=vec4((uArea.xy+uv*uArea.zw)*vec2(2,-2)+vec2(-1,1),0,1);}`;
+uniform mat3 uPlace; out vec2 uv;
+void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1);vec3 p=uPlace*vec3(uv,1);gl_Position=vec4(p.xy,p.z-.1,p.z);}`; // was hinter dem Auge liegt, fällt weg
 const SHOW = `#version 300 es
 precision highp float;
 uniform sampler2D uPicture; uniform float uAlpha; uniform vec4 uEdge; in vec2 uv; out vec4 color;
@@ -70,7 +71,7 @@ export function createPainter(canvas: HTMLCanvasElement | OffscreenCanvas, back:
       if (!t) continue;
       gl.bindTexture(gl.TEXTURE_2D, t);
       gl.blendFunc(gl.ONE, s.add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
-      show.set("uArea", ...s.area);
+      show.setMatrix("uPlace", s.place);
       show.set("uAlpha", s.alpha);
       show.set("uEdge", ...(s.edge.map((e) => (e > 0 ? 1 / e : 0)) as unknown as Four));
       gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);

@@ -1,8 +1,11 @@
 import type { DrinkId } from "./content";
+import type { Film, Picture } from "./film";
 import loops from "./loops.json";
 import path from "./path.json";
-import { smoothstep } from "./timeline";
 import { fetchImage, unpack } from "./unpack";
+
+/** Blickrichtung in Grad (yaw nach rechts, pitch nach oben), fov senkrecht, aspect Breite durch Höhe. */
+type View = { yaw: number; pitch: number; fov: number; aspect: number };
 
 export type SeatView = {
   /** Stellt das gewählte Getränk auf den Tisch. */
@@ -11,7 +14,6 @@ export type SeatView = {
   live(on: boolean, dt: number): boolean;
   /** Zeichnet den Blick. Winkel in Grad, fov vertikal. */
   render(yaw: number, pitch: number, fov: number): void;
-  resize(width: number, height: number, pixelRatio: number): void;
 };
 
 // Dieselben Blickrichtungen wie render_seat() in blender/render_blockout.py.
@@ -19,151 +21,102 @@ const FACES = [
   ["vorne", 0, 0], ["rechts", 90, 0], ["hinten", 180, 0],
   ["links", -90, 0], ["oben", 0, 90], ["unten", 0, -90],
 ] as const;
+const SOFT = [0.16, 0.16, 0.16, 0.16] as const; // so weich laufen Becher und Gäste am Rand aus
 
-/** Deckkraft: innen voll, zum Rand hin auf null. */
-function softEdge(T: typeof import("three")): import("three").Texture {
-  const n = 128;
-  const edge = document.createElement("canvas");
-  edge.width = edge.height = n;
-  const pen = edge.getContext("2d")!;
-  const data = pen.createImageData(n, n);
-  for (let i = 0; i < n * n; i++) {
-    const near = Math.min(i % n, n - 1 - (i % n), Math.floor(i / n), n - 1 - Math.floor(i / n)) / n;
-    data.data.fill(255 * smoothstep(0.01, 0.16, near), i * 4, i * 4 + 3);
-    data.data[i * 4 + 3] = 255;
-  }
-  pen.putImageData(data, 0, 0);
-  return new T.CanvasTexture(edge);
+const rad = (deg: number) => (deg * Math.PI) / 180;
+/** Erst nach oben, dann zur Seite drehen. Zeilen der Drehmatrix. */
+function turn(yaw: number, pitch: number): number[][] {
+  const [c, s, cp, sp] = [Math.cos(rad(yaw)), -Math.sin(rad(yaw)), Math.cos(rad(pitch)), Math.sin(rad(pitch))];
+  return [[c, s * sp, s * cp], [0, cp, -sp], [-s, c * sp, c * cp]];
 }
 
-/** Eine Fläche, die vom Platz aus genau dort liegt, wo ihr Bild aufgenommen wurde. fov ist senkrecht, in Grad. */
-function pane(T: typeof import("three"), view: { yaw: number; pitch: number; fov: number; aspect: number }) {
-  const rad = T.MathUtils.degToRad;
-  const high = 2 * Math.tan(rad(view.fov) / 2);
-  const mesh = new T.Mesh(new T.PlaneGeometry(high * view.aspect, high), new T.MeshBasicMaterial({ transparent: true, depthTest: false, toneMapped: false, alphaMap: softEdge(T) }));
-  mesh.rotation.order = "YXZ";
-  mesh.rotation.set(rad(view.pitch), rad(-view.yaw), 0);
-  mesh.translateZ(-1);
-  mesh.renderOrder = 1;
-  mesh.visible = false;
-  return mesh;
+/**
+ * Wo eine Fläche im Bild liegt, die vom Platz aus genau dort hängt, wo ihr Foto aufgenommen wurde.
+ * Das Ergebnis (spaltenweise) macht aus einer Stelle der Fläche (0 bis 1, 0 bis 1, 1) die Stelle auf dem Bildschirm.
+ */
+export function placeOf(pane: View, eye: View): number[] {
+  const high = Math.tan(rad(pane.fov) / 2);
+  const wide = high * pane.aspect;
+  const lens = 1 / Math.tan(rad(eye.fov) / 2);
+  const p = turn(pane.yaw, pane.pitch);
+  const e = turn(eye.yaw, eye.pitch);
+  // Spalten der Drehung von der Fläche zum Auge
+  const r = [0, 1, 2].map((col) => [0, 1, 2].map((row) => e[0]![row]! * p[0]![col]! + e[1]![row]! * p[1]![col]! + e[2]![row]! * p[2]![col]!));
+  const see = ([x, y, z]: number[]) => [(x! * lens) / eye.aspect, y! * lens, -z!];
+  const sum = (a: number, b: number, c: number) => see([0, 1, 2].map((k) => a * r[0]![k]! + b * r[1]![k]! + c * r[2]![k]!));
+  return [...sum(2 * wide, 0, 0), ...sum(0, -2 * high, 0), ...sum(-wide, high, -1)];
 }
 
 /**
  * Rundumblick am Sitzplatz. Liefert null, wenn das Gerät kein WebGL kann oder Bilder fehlen.
- * onAvailable meldet, wenn das System die Grafik entzieht (false) oder zurückgibt (true).
+ * onAvailable meldet, wenn das System die Grafik entzieht (false) oder zurückgibt (true), und wenn es Neues zu zeigen gibt.
  */
-export async function createSeatView(canvas: HTMLCanvasElement, base: string, onAvailable: (ok: boolean) => void): Promise<SeatView | null> {
-  let cleanUp = () => {};
-  try {
-    const T = await import("three");
-    const renderer = new T.WebGLRenderer({ canvas, antialias: false, alpha: false });
-    cleanUp = () => renderer.dispose();
-    const scene = new T.Scene();
-    const camera = new T.PerspectiveCamera(42, 1, 0.1, 10);
-    camera.rotation.order = "YXZ";
-    /** Lädt ein Bild auf die Grafikkarte und gibt den Speicher davor gleich wieder frei. */
-    const picture = async (file: Promise<Blob>) => {
-      const bitmap = await unpack(await file, { imageOrientation: "flipY", premultiplyAlpha: "none" });
-      const map = new T.Texture(bitmap);
-      map.colorSpace = T.SRGBColorSpace;
-      map.generateMipmaps = false;
-      map.minFilter = T.LinearFilter;
-      map.needsUpdate = true;
-      renderer.initTexture(map);
-      bitmap.close();
-      return map;
-    };
-    const faces = FACES.map(([, yaw, pitch]) => {
-      const face = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ toneMapped: false }));
-      face.rotation.order = "YXZ";
-      face.rotation.set(T.MathUtils.degToRad(pitch), T.MathUtils.degToRad(-yaw), 0);
-      face.translateZ(-1);
-      scene.add(face);
-      return face;
-    });
-    /** Alle sechs Flächen, eine nach der anderen mit Pausen. Alle zusammen würden die Seite kurz anhalten. */
-    const fill = async () => {
-      const files = FACES.map(([name]) => fetchImage(`${base}seat/${name}.webp`));
-      for (const f of files) f.catch(() => {}); // gemeldet wird der erste Fehler unten
-      for (const [i, face] of faces.entries()) {
-        face.material.map?.dispose();
-        face.material.map = await picture(files[i]!);
-        face.material.needsUpdate = true;
-        await new Promise((r) => setTimeout(r, 40));
-      }
-    };
-    await fill();
-    // Das Getränk auf dem Tisch: ein eigenes, schärferes Bild je Sorte, vom selben Punkt aus aufgenommen.
-    // Es liegt deckungsgleich auf dem Rundumblick und läuft am Rand weich aus.
-    const cup = pane(T, { ...path.cup, aspect: 1 });
-    scene.add(cup);
-    // Die Gäste und der Barista: ein Video an derselben Stelle wie im Rundumblick.
-    const room = pane(T, path.room);
-    room.material.opacity = 0;
-    scene.add(room);
-    let film: HTMLVideoElement | null = null;
-    let noFilm = !loops.raum;
-    let wanted: DrinkId | null = null;
+export async function createSeatView(film: Film, base: string, onAvailable: (ok: boolean) => void): Promise<SeatView | null> {
+  if (!(await film.ready)) return null;
+  const picture = async (url: string) => film.keep(await unpack(await fetchImage(`${base}${url}.webp`)));
+  let faces: { image: Picture; view: View }[] = [];
+  const fill = async () => {
+    faces = await Promise.all(FACES.map(async ([name, yaw, pitch]) => ({ image: await picture(`seat/${name}`), view: { yaw, pitch, fov: 90, aspect: 1 } })));
+  };
+  // Das Getränk auf dem Tisch: ein eigenes, schärferes Bild je Sorte, vom selben Punkt aus aufgenommen.
+  // Es liegt deckungsgleich auf dem Rundumblick und läuft am Rand weich aus.
+  let cup: Picture | null = null;
+  let wanted: DrinkId | null = null;
+  // Die Gäste und der Barista: ein Video an derselben Stelle wie im Rundumblick.
+  let people: HTMLVideoElement | null = null;
+  let noPeople = !loops.raum || !film.moves;
+  let strength = 0;
+  let fresh = false;
 
-    canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); onAvailable(false); });
-    canvas.addEventListener("webglcontextrestored", () => { // die Bilder waren nur auf der Grafikkarte
-      const id = wanted;
-      wanted = null;
-      void fill().then(() => { if (id) view.setCup(id); onAvailable(true); }, () => {});
-    });
-    const view: SeatView = {
-      setCup(id) {
-        if (id === wanted) return;
-        wanted = id;
-        void picture(fetchImage(`${base}becher/${id}.webp`)).then((map) => {
-          if (id !== wanted) return map.dispose();
-          cup.material.map?.dispose();
-          cup.material.map = map;
-          cup.material.needsUpdate = true;
-          cup.visible = true;
-          onAvailable(true); // neu zeichnen
-        }, () => { wanted = null; });
-      },
-      live(on, dt) {
-        if (on && !film && !noFilm) {
-          film = document.createElement("video");
-          film.muted = film.playsInline = film.loop = true;
-          film.src = `${base}leben/raum.mp4`;
-          film.addEventListener("error", () => { noFilm = true; film = null; room.visible = false; }, { once: true });
-          const map = new T.VideoTexture(film);
-          map.colorSpace = T.SRGBColorSpace;
-          room.material.map = map;
-          room.material.needsUpdate = true;
-        }
-        if (!film) return false;
-        if (on && film.paused) void film.play().catch(() => {}); // Energiesparen am Handy: dann bleibt es beim Bild
-        const goal = on && !film.paused && film.readyState >= 2;
-        const before = room.material.opacity;
-        const now = Math.min(Math.max(before + (goal ? dt : -dt) / 0.35, 0), 1);
-        room.material.opacity = now;
-        room.visible = now > 0;
-        if (!on && now === 0 && !film.paused) {
-          film.pause();
-          film.currentTime = 0;
-        }
-        return now > 0 || before > 0;
-      },
-      render(yaw, pitch, fov) {
-        camera.rotation.set(T.MathUtils.degToRad(pitch), T.MathUtils.degToRad(-yaw), 0);
-        camera.fov = fov;
-        camera.updateProjectionMatrix();
-        renderer.render(scene, camera);
-      },
-      resize(width, height, pixelRatio) {
-        renderer.setPixelRatio(pixelRatio);
-        renderer.setSize(width, height, false);
-        camera.aspect = width / height;
-      },
-    };
+  const view: SeatView = {
+    setCup(id) {
+      if (id === wanted) return;
+      wanted = id;
+      picture(`becher/${id}`).then((image) => {
+        if (id !== wanted) return image.close();
+        cup?.close();
+        cup = image;
+        onAvailable(true);
+      }, () => { wanted = null; });
+    },
+    live(on, dt) {
+      if (on && !people && !noPeople) {
+        people = document.createElement("video");
+        people.muted = people.playsInline = people.loop = true;
+        people.src = `${base}leben/raum.mp4`;
+        people.addEventListener("error", () => { noPeople = true; people = null; strength = 0; }, { once: true });
+      }
+      if (!people) return false;
+      if (on && people.paused) void people.play().catch(() => {}); // Energiesparen am Handy: dann bleibt es beim Bild
+      fresh = on && !people.paused && people.readyState >= 2;
+      const before = strength;
+      strength = Math.min(Math.max(before + (fresh ? dt : -dt) / 0.35, 0), 1);
+      if (!on && strength === 0 && !people.paused) {
+        people.pause();
+        people.currentTime = 0;
+      }
+      return strength > 0 || before > 0;
+    },
+    render(yaw, pitch, fov) {
+      const eye = { yaw, pitch, fov, aspect: film.width / film.height };
+      film.begin();
+      for (const f of faces) film.drawAt(f.image, placeOf(f.view, eye));
+      if (cup) film.drawAt(cup, placeOf({ ...path.cup, aspect: 1 }, eye), { edge: SOFT });
+      if (people && strength > 0) film.drawVideoAt(people, fresh, placeOf(path.room, eye), { alpha: strength, edge: SOFT });
+      film.end();
+    },
+  };
+  film.onRestore = () => { // die Bilder waren nur auf der Grafikkarte
+    const id = wanted;
+    wanted = cup = null;
+    onAvailable(false);
+    fill().then(() => { if (id) view.setCup(id); onAvailable(true); }, () => {});
+  };
+  try {
+    await fill();
+    view.render(path.seat.yaw, path.seat.pitch, path.fov.hoch); // damit die Leinwand beim ersten Zeigen nicht leer ist
     return view;
   } catch (error) {
-    cleanUp();
     console.warn("Rundumblick nicht verfügbar, es bleibt beim Standbild.", error);
     return null;
   }

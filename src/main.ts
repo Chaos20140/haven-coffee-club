@@ -1,6 +1,6 @@
 import "./style.css";
 import path from "./path.json";
-import { createFilm, type Area, type Picture } from "./film";
+import { createFilm, type Area, type Film, type Picture } from "./film";
 import { FrameStore } from "./frameStore";
 import { DRINKS } from "./content";
 import { coverRect, createIntro, SIGN, type Format } from "./intro";
@@ -16,7 +16,9 @@ const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as 
 const track = $("track");
 const stage = $("stage");
 const screen = $<HTMLCanvasElement>("film");
-const film = createFilm(screen, [30, 7, 8]);
+const DARK = [30, 7, 8] as const;
+const film = createFilm(screen, DARK);
+let seatFilm: Film | null = null;
 const seatCanvas = $<HTMLCanvasElement>("seat");
 const seen = $("seen");
 const hint = $("hint");
@@ -168,7 +170,7 @@ function layout(): void {
   track.style.height = `${walkLength() + Math.round(height * (THROUGH + 1))}px`;
   const ratio = Math.min(devicePixelRatio, 2, 1920 / width);
   film.resize(Math.round(width * ratio), Math.round(height * ratio));
-  seat?.resize(width, height, ratio);
+  seatFilm?.resize(film.width, film.height);
   page.resize(width, height);
   if (back) back();
   else scrollToProgress(keep); // Szene behalten, wenn das Handy gedreht wird
@@ -224,10 +226,13 @@ function startSeat(): void {
   let view: SeatView | null = null;
   const show = (ok: boolean) => {
     seat = ok ? view : null;
-    seat?.resize(width, height, Math.min(devicePixelRatio, 2, 1920 / width));
     dirty = true;
   };
-  void createSeatView(seatCanvas, base, show).then((created) => {
+  if (!seatFilm) {
+    seatFilm = createFilm(seatCanvas, DARK);
+    seatFilm.resize(film.width, film.height);
+  }
+  void createSeatView(seatFilm, base, show).then((created) => {
     view = created;
     view?.setCup(overlays.drink);
     // Nach einem Fehler später erneut versuchen, nach Entzug der Grafik meldet sich show().

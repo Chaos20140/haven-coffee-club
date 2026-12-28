@@ -2,7 +2,7 @@
  * Packt Bilder im Hintergrund aus. Safari würde sonst bei jedem einzelnen Bild die ganze Seite anhalten,
  * gemessen 80 bis 110 ms am Stück. Klappt es im Hintergrund nicht, geht es auf dem alten Weg weiter.
  */
-type Job = { file: Blob; options: ImageBitmapOptions | undefined; done: (image: ImageBitmap | Promise<ImageBitmap>) => void };
+type Job = { file: Blob; done: (image: ImageBitmap | Promise<ImageBitmap>) => void };
 const HELPERS = 2;
 const jobs = new Map<number, Job>();
 let helpers: Worker[] | null = null;
@@ -11,7 +11,7 @@ let count = 0;
 function direct(id: number): void {
   const job = jobs.get(id);
   jobs.delete(id);
-  job?.done(createImageBitmap(job.file, job.options)); // ein kaputtes Bild wird hier abgelehnt
+  job?.done(createImageBitmap(job.file)); // ein kaputtes Bild wird hier abgelehnt
 }
 
 function hire(): Worker[] {
@@ -35,13 +35,13 @@ function hire(): Worker[] {
   }
 }
 
-export function unpack(file: Blob, options?: ImageBitmapOptions): Promise<ImageBitmap> {
+export function unpack(file: Blob): Promise<ImageBitmap> {
   helpers ??= hire();
   const id = count++;
   return new Promise((done) => {
-    jobs.set(id, { file, options, done });
+    jobs.set(id, { file, done });
     const helper = helpers![id % HELPERS];
-    if (helper) helper.postMessage({ id, file, options });
+    if (helper) helper.postMessage({ id, file });
     else direct(id);
   });
 }
