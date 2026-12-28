@@ -2,6 +2,7 @@ import type { DrinkId } from "./content";
 import loops from "./loops.json";
 import path from "./path.json";
 import { smoothstep } from "./timeline";
+import { fetchImage, unpack } from "./unpack";
 
 export type SeatView = {
   /** Stellt das gewählte Getränk auf den Tisch. */
@@ -61,19 +62,38 @@ export async function createSeatView(canvas: HTMLCanvasElement, base: string, on
     const scene = new T.Scene();
     const camera = new T.PerspectiveCamera(42, 1, 0.1, 10);
     camera.rotation.order = "YXZ";
-    const loader = new T.TextureLoader();
-    await Promise.all(FACES.map(async ([name, yaw, pitch]) => {
-      const map = await loader.loadAsync(`${base}seat/${name}.webp`);
+    /** Lädt ein Bild auf die Grafikkarte und gibt den Speicher davor gleich wieder frei. */
+    const picture = async (file: Promise<Blob>) => {
+      const bitmap = await unpack(await file, { imageOrientation: "flipY", premultiplyAlpha: "none" });
+      const map = new T.Texture(bitmap);
       map.colorSpace = T.SRGBColorSpace;
       map.generateMipmaps = false;
       map.minFilter = T.LinearFilter;
-      const face = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ map, toneMapped: false }));
+      map.needsUpdate = true;
+      renderer.initTexture(map);
+      bitmap.close();
+      return map;
+    };
+    const faces = FACES.map(([, yaw, pitch]) => {
+      const face = new T.Mesh(new T.PlaneGeometry(2, 2), new T.MeshBasicMaterial({ toneMapped: false }));
       face.rotation.order = "YXZ";
       face.rotation.set(T.MathUtils.degToRad(pitch), T.MathUtils.degToRad(-yaw), 0);
       face.translateZ(-1);
       scene.add(face);
-      renderer.initTexture(map);
-    }));
+      return face;
+    });
+    /** Alle sechs Flächen, eine nach der anderen mit Pausen. Alle zusammen würden die Seite kurz anhalten. */
+    const fill = async () => {
+      const files = FACES.map(([name]) => fetchImage(`${base}seat/${name}.webp`));
+      for (const f of files) f.catch(() => {}); // gemeldet wird der erste Fehler unten
+      for (const [i, face] of faces.entries()) {
+        face.material.map?.dispose();
+        face.material.map = await picture(files[i]!);
+        face.material.needsUpdate = true;
+        await new Promise((r) => setTimeout(r, 40));
+      }
+    };
+    await fill();
     // Das Getränk auf dem Tisch: ein eigenes, schärferes Bild je Sorte, vom selben Punkt aus aufgenommen.
     // Es liegt deckungsgleich auf dem Rundumblick und läuft am Rand weich aus.
     const cup = pane(T, { ...path.cup, aspect: 1 });
@@ -87,14 +107,17 @@ export async function createSeatView(canvas: HTMLCanvasElement, base: string, on
     let wanted: DrinkId | null = null;
 
     canvas.addEventListener("webglcontextlost", (e) => { e.preventDefault(); onAvailable(false); });
-    canvas.addEventListener("webglcontextrestored", () => onAvailable(true));
-    return {
+    canvas.addEventListener("webglcontextrestored", () => { // die Bilder waren nur auf der Grafikkarte
+      const id = wanted;
+      wanted = null;
+      void fill().then(() => { if (id) view.setCup(id); onAvailable(true); }, () => {});
+    });
+    const view: SeatView = {
       setCup(id) {
         if (id === wanted) return;
         wanted = id;
-        void loader.loadAsync(`${base}becher/${id}.webp`).then((map) => {
+        void picture(fetchImage(`${base}becher/${id}.webp`)).then((map) => {
           if (id !== wanted) return map.dispose();
-          map.colorSpace = T.SRGBColorSpace;
           cup.material.map?.dispose();
           cup.material.map = map;
           cup.material.needsUpdate = true;
@@ -138,6 +161,7 @@ export async function createSeatView(canvas: HTMLCanvasElement, base: string, on
         camera.aspect = width / height;
       },
     };
+    return view;
   } catch (error) {
     cleanUp();
     console.warn("Rundumblick nicht verfügbar, es bleibt beim Standbild.", error);

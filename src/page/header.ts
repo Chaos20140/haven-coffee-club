@@ -25,10 +25,17 @@ export function createHeader(header: HTMLElement, base: string, go: (to: PageId)
   open.setAttribute("aria-controls", "menu");
   const menu = el("div", "menu", nav, outside("follow", INSTAGRAM, "Instagram"));
   menu.id = "menu";
-  header.append(el("div", "panel", home, menu, open, el("i", "way")));
+  const walked = el("i");
+  header.append(el("div", "panel", home, menu, open, el("i", "way", walked)));
 
+  const outsideTouch = (e: Event) => { if (!header.contains(e.target as Node)) unfold(false); };
   function unfold(yes: boolean): void {
     header.classList.toggle("unfolded", yes);
+    // Nur solange das Menü offen ist, muss jede Wischbewegung hier ankommen. Sonst bremst das am Handy jedes Scrollen.
+    for (const type of ["pointerdown", "wheel", "touchmove"]) {
+      if (yes) addEventListener(type, outsideTouch, { passive: true });
+      else removeEventListener(type, outsideTouch);
+    }
     open.setAttribute("aria-expanded", String(yes));
     open.firstElementChild!.textContent = yes ? "Schließen" : "Menü";
   }
@@ -38,12 +45,11 @@ export function createHeader(header: HTMLElement, base: string, go: (to: PageId)
     unfold(false);
     open.focus();
   });
-  for (const type of ["pointerdown", "wheel", "touchmove"]) {
-    addEventListener(type, (e) => { if (!header.contains(e.target as Node)) unfold(false); }, { passive: true });
-  }
 
   let current = "";
   return {
+    /** Der Strich in der Leiste (nur am Handy): wie weit man im Laden schon ist, 0 bis 1. */
+    walk(share: number): void { walked.style.transform = `translateX(${(share * 100 - 100).toFixed(1)}%)`; },
     /** Welcher Abschnitt gerade zu sehen ist, und ob unter der Leiste Text durchläuft. */
     mark(id: PageId | "", reading: boolean): void {
       header.classList.toggle("reading", reading);

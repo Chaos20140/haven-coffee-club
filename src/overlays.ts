@@ -24,7 +24,7 @@ type Actions = {
 };
 
 /** Alles, was über den Bildern liegt: Weg durch den Laden, Karte auf den Tafeln, Getränke auf der Theke, Text in den Spiegeln. */
-export function createOverlays(stage: HTMLElement, header: HTMLElement, base: string, on: Actions) {
+export function createOverlays(stage: HTMLElement, base: string, on: Actions) {
   // Entwurf 3 zeigt den neuen Teil nur auf Deutsch, deshalb hier auch. Danach wieder Auswahl mit pickLanguage().
   const language: Language = "de";
   const savedDrink = remember.get("getraenk");
@@ -39,7 +39,9 @@ export function createOverlays(stage: HTMLElement, header: HTMLElement, base: st
     say(name, () => t().nav[scene - 1]!);
     return button("", () => on.toScene(scene), name);
   });
-  const route = el("ol", "", ...tabs.map((b) => el("li", "", b)));
+  const line = el("li", "line");
+  line.setAttribute("aria-hidden", "true");
+  const route = el("ol", "", ...tabs.map((b) => el("li", "", b)), line);
   const rail = el("nav", "rail", route);
 
   // Station 1: kein Text, nur ein Pfeil. Er verschwindet, sobald man losgeht.
@@ -131,8 +133,7 @@ export function createOverlays(stage: HTMLElement, header: HTMLElement, base: st
       return chosen;
     },
     update(s: State, real: number): void {
-      header.style.setProperty("--route", s.route.toFixed(3));
-      rail.style.setProperty("--route", s.route.toFixed(3));
+      line.style.transform = `scaleY(${(s.route / 4).toFixed(3)})`;
       show(enter, 1 - Math.min(s.route / 0.06, 1));
       show(boards, s.scene === 2 ? real : 0);
       show(counter, s.scene === 3 ? real : 0);

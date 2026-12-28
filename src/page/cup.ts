@@ -3,12 +3,15 @@
  * und blendet zwischen den Bildern über. Die Bilder macht werkzeug/becher_bilder.py.
  */
 import type { DrinkId } from "../content";
+import { createFilm, type Picture } from "../film";
 import { FrameStore } from "../frameStore";
+import { fetchImage, unpack } from "../unpack";
 
 export const LAST = 90;
 /** Ab diesen Bildern beginnt ein neuer Schritt: Eis, Milch, Kaffee oder Matcha, Deckel. */
 export const STEPS = [0, 23, 51, 75] as const;
 const PER_SECOND = 52; // schneller gießt niemand
+const TOP = [0, 0.13, 0, 0] as const; // nur die obere Kante ist weich
 
 /** Eis ist bei allen dreien gleich, die Milch bei Matcha und Latte. */
 export function frameName(drink: DrinkId, n: number): string {
@@ -28,25 +31,28 @@ export function follow(from: number, to: number, dt: number): number {
 }
 
 export function createCup(canvas: HTMLCanvasElement, base: string) {
-  const pen = canvas.getContext("2d")!;
-  const stores = new Map<DrinkId, FrameStore<Blob, ImageBitmap>>();
+  const film = createFilm(canvas);
+  const all = { x: 0, y: 0, width: canvas.width, height: canvas.height };
+  const stores = new Map<DrinkId, FrameStore<Blob, Picture>>();
   let drink: DrinkId = "matcha";
   let at = 0;
   let painted = "";
   let changed = true;
 
-  function store(id: DrinkId): FrameStore<Blob, ImageBitmap> {
+  film.onRestore = () => {
+    for (const s of stores.values()) s.dispose();
+    stores.clear();
+    changed = true;
+  };
+
+  function store(id: DrinkId): FrameStore<Blob, Picture> {
     let s = stores.get(id);
     if (!s) {
-      s = new FrameStore<Blob, ImageBitmap>({
+      s = new FrameStore<Blob, Picture>({
         count: LAST + 1,
         radius: 8,
-        load: async (n) => {
-          const r = await fetch(`${base}seite/becher/${frameName(id, n)}`);
-          if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) throw new Error(`Becher ${n}: ${r.status}`);
-          return r.blob();
-        },
-        decode: (blob) => createImageBitmap(blob),
+        load: (n) => fetchImage(`${base}seite/becher/${frameName(id, n)}`),
+        decode: async (blob) => film.keep(await unpack(blob)),
         onChange: () => { changed = true; },
       });
       stores.set(id, s);
@@ -58,20 +64,14 @@ export function createCup(canvas: HTMLCanvasElement, base: string) {
   function paint(): void {
     const s = store(drink);
     s.focus(Math.round(at));
-    const low = s.nearest(Math.floor(at));
-    const high = s.nearest(Math.ceil(at));
-    if (!low) return;
-    pen.globalCompositeOperation = "source-over";
-    pen.globalAlpha = 1;
-    pen.clearRect(0, 0, canvas.width, canvas.height);
-    const mix = high && high !== low ? at % 1 : 0;
-    // Beide Bilder addiert ergeben genau das Zwischenbild, auch an durchsichtigen Stellen.
-    pen.globalAlpha = 1 - mix;
-    pen.drawImage(low, 0, 0, canvas.width, canvas.height);
-    if (!mix) return;
-    pen.globalCompositeOperation = "lighter";
-    pen.globalAlpha = mix;
-    pen.drawImage(high!, 0, 0, canvas.width, canvas.height);
+    const pair = s.around(at);
+    if (!pair) return;
+    const { low, high, mix } = pair;
+    // Beide Bilder addiert ergeben genau das Zwischenbild, auch an durchsichtigen Stellen. Oben laufen sie weich aus.
+    film.begin();
+    film.draw(low, all, { alpha: 1 - mix, edge: TOP });
+    if (mix) film.draw(high, all, { alpha: mix, add: true, edge: TOP });
+    film.end();
   }
 
   return {

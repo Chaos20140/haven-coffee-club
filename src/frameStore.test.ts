@@ -122,6 +122,40 @@ describe("FrameStore", () => {
     expect(store.nearest(232)?.id).toBe(232);
   });
 
+  it("packt in Laufrichtung weiter voraus aus als zurück", async () => {
+    const { store } = make(200, 10);
+    store.start();
+    await settle();
+    for (const i of [100, 101, 102]) store.focus(i);
+    await settle();
+    expect([store.nearest(117)?.id, store.nearest(97)?.id, store.nearest(90)?.id]).toEqual([117, 97, 97]);
+    for (const i of [101, 100]) store.focus(i); // umgedreht
+    await settle();
+    expect([store.nearest(85)?.id, store.nearest(105)?.id]).toEqual([85, 105]);
+  });
+
+  it("blendet über eine Lücke gleichmäßig, statt zu springen", async () => {
+    const { store } = make(40, 6, [21, 22, 23]);
+    store.start();
+    store.focus(22);
+    await new Promise((r) => setTimeout(r, 30));
+    await settle();
+    expect(store.around(20)).toMatchObject({ low: { id: 20 }, high: { id: 20 }, mix: 0 });
+    expect(store.around(21)).toMatchObject({ low: { id: 20 }, high: { id: 24 }, mix: 0.25 });
+    expect(store.around(22.5)).toMatchObject({ low: { id: 20 }, high: { id: 24 }, mix: 0.625 });
+    expect(store.around(24.5)).toMatchObject({ low: { id: 24 }, high: { id: 25 }, mix: 0.5 });
+  });
+
+  it("blendet nicht zwischen Bildern, die zu weit auseinanderliegen", async () => {
+    const { store } = make(200, 2);
+    expect(store.around(5)).toBeNull();
+    store.start();
+    store.focus(5);
+    await settle();
+    store.focus(190);
+    expect(store.around(190)?.mix).toBe(0);
+  });
+
   it("lädt im Standbild-Modus nur die gewünschten Bilder", async () => {
     const load = vi.fn(async (i: number) => i);
     const store = new FrameStore<number, Fake>({

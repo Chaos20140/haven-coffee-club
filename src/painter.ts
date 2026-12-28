@@ -1,0 +1,102 @@
+/**
+ * Zeichnet Bildfolgen nach kurzen Anweisungen. Läuft im Helfer nebenher (film.worker.ts) oder, wo das nicht geht, direkt auf der Seite (film.ts).
+ * Jedes Bild kommt nur einmal auf die Grafikkarte und bleibt dort, bis es weg darf.
+ */
+import { createGraphics } from "./shader";
+
+type Four = readonly [number, number, number, number];
+/** Ein Bild (0 ist das laufende Video) an einer Stelle: links, oben, Breite, Höhe als Anteil der Leinwand. */
+export type Stroke = {
+  id: number;
+  area: Four;
+  alpha: number;
+  /** Zum Bild darunter addieren statt es zu verdecken. */
+  add: boolean;
+  /** So breit laufen die Kanten aus (links, oben, rechts, unten), als Anteil des Bildes. 0: harte Kante. */
+  edge: Four;
+};
+export type Order =
+  | { size: readonly [number, number] }
+  | { id: number; image: ImageBitmap }
+  | { drop: number }
+  | { strokes: Stroke[]; video?: VideoFrame | HTMLVideoElement };
+export type Back = readonly [number, number, number] | null;
+
+const PLACE = `#version 300 es
+uniform vec4 uArea; out vec2 uv;
+void main(){uv=vec2(gl_VertexID&1,gl_VertexID>>1);gl_Position=vec4((uArea.xy+uv*uArea.zw)*vec2(2,-2)+vec2(-1,1),0,1);}`;
+const SHOW = `#version 300 es
+precision highp float;
+uniform sampler2D uPicture; uniform float uAlpha; uniform vec4 uEdge; in vec2 uv; out vec4 color;
+void main(){
+  vec4 far=vec4(uv,1.-uv)*uEdge+vec4(lessThan(uEdge,vec4(.5)));
+  color=texture(uPicture,uv)*uAlpha*smoothstep(0.,1.,min(min(far.x,far.y),min(far.z,far.w)));
+}`;
+
+/** null, wenn die Grafikkarte nicht mitmacht. */
+export function createPainter(canvas: HTMLCanvasElement | OffscreenCanvas, back: Back, onRestore: () => void) {
+  const g = createGraphics(canvas, [SHOW], { vertex: PLACE, alpha: !back, failIfMajorPerformanceCaveat: true });
+  if (!g) return null;
+  const { gl } = g;
+  const show = g.programs[0]!;
+  const own = new Map<number, WebGLTexture>(); // 0 ist das Video
+  let gone: number[] = []; // erst nach dem nächsten Zeichnen löschen, so lange kann ein Bild noch gebraucht werden
+
+  function put(id: number, from: TexImageSource): void {
+    const known = own.get(id);
+    const t = known ?? gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, from);
+    if (known) return;
+    own.set(id, t);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  }
+  function clean(): void {
+    for (const id of gone) {
+      gl.deleteTexture(own.get(id) ?? null);
+      own.delete(id);
+    }
+    gone = [];
+  }
+  function paint(strokes: readonly Stroke[]): void {
+    gl.viewport(0, 0, canvas.width, canvas.height);
+    if (back) gl.clearColor(back[0] / 255, back[1] / 255, back[2] / 255, 1);
+    else gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.enable(gl.BLEND);
+    show.use();
+    for (const s of strokes) {
+      const t = own.get(s.id);
+      if (!t) continue;
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.blendFunc(gl.ONE, s.add ? gl.ONE : gl.ONE_MINUS_SRC_ALPHA);
+      show.set("uArea", ...s.area);
+      show.set("uAlpha", s.alpha);
+      show.set("uEdge", ...(s.edge.map((e) => (e > 0 ? 1 / e : 0)) as unknown as Four));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    }
+    clean();
+  }
+  g.onRestore = () => {
+    own.clear();
+    gone = [];
+    onRestore();
+  };
+
+  return (o: Order): void => {
+    if ("size" in o) g.resize(...(o.size as [number, number]));
+    else if ("image" in o) {
+      put(o.id, o.image);
+      o.image.close();
+    } else if ("drop" in o) {
+      gone.push(o.drop);
+      if (gone.length > 8) clean(); // es wird gerade nichts gezeichnet
+    } else {
+      if (o.video) {
+        put(0, o.video);
+        if (!("play" in o.video)) o.video.close();
+      }
+      paint(o.strokes);
+    }
+  };
+}

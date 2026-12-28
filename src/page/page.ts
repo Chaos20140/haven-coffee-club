@@ -38,6 +38,8 @@ type Host = {
   toStart(): void;
   drink: DrinkId;
   mark(id: PageId | "", reading: boolean): void;
+  /** Die Kopfzeile, sie blendet Text in der Farbe des Grunds aus. */
+  bar: HTMLElement;
 };
 
 /** Eine Szene legt für jede Kugel fest, wo sie sein will. */
@@ -152,7 +154,8 @@ export function createPage(host: Host) {
   const pin = el("div", "pin", image(`${base}h-zeichen.svg`));
   const plan = image(`${base}seite/karte.svg`, "Stadtplan von Paris mit der Seine", "plan");
   const credit = outside("credit", "https://www.openstreetmap.org/copyright", "© OpenStreetMap-Mitwirkende");
-  const map = el("div", "map", el("div", "sheet", plan, pin), credit);
+  const sheet = el("div", "sheet", plan, pin);
+  const map = el("div", "map", sheet, credit);
   const clock = el("p", "clock");
   const days = el("dl");
   const google = button("pill light", loadGoogle, "Google-Karte laden");
@@ -172,7 +175,7 @@ export function createPage(host: Host) {
     frame.referrerPolicy = "no-referrer";
     frame.setAttribute("sandbox", "allow-scripts allow-same-origin allow-popups");
     frame.src = "https://www.google.com/maps?q=Paris&ll=48.8606,2.3376&z=14&output=embed";
-    map.firstElementChild!.replaceWith(frame);
+    sheet.replaceWith(frame);
     credit.remove();
     google.remove();
   }
@@ -254,6 +257,46 @@ export function createPage(host: Host) {
   fluid?.addWords(hello, [...hello.children] as HTMLElement[]);
   fluid?.addWords(slogan, [...slogan.children] as HTMLElement[]);
   const unit = () => Math.sqrt(width * height);
+
+  // ---- Wo alles liegt: einmal gemessen, beim Scrollen nur noch gerechnet. In jedem Bild neu zu messen hält Handys auf. ----
+  type Place = { top: number; height: number };
+  const places = new Map<HTMLElement, Place>();
+  /** Teile, die mit ihrem Abschnitt stehen bleiben: Lage im angehefteten Kasten. */
+  const parts = new Map<HTMLElement, { section: HTMLElement; sticky: boolean; off: number; box: number; x: number; y: number; w: number; h: number }>();
+  let scrolled = 0;
+  let rowsAt: number[] = []; // Mitte jeder Zeile der Speisekarte, ab Anfang des Abschnitts
+  let orbAt = { top: 0, stick: 0, height: 0 };
+  let free = 20; // Rand der Seite: So weit dürfen Kugeln neben Text ins Bild
+  function measure(): void {
+    const y = scrollY;
+    for (const box of [start, pour, menu, visit, reviews, foot]) {
+      const r = box.getBoundingClientRect();
+      places.set(box, { top: r.top + y, height: r.height });
+    }
+    for (const [part, section] of [[hello, start], [cupCanvas, pour], [slogan, visit]] as const) {
+      const holder = section.firstElementChild as HTMLElement;
+      const h = holder.getBoundingClientRect();
+      const r = part.getBoundingClientRect();
+      parts.set(part, { section, sticky: getComputedStyle(holder).position === "sticky", off: h.top + y - places.get(section)!.top, box: h.height, x: r.left, y: r.top - h.top, w: r.width, h: r.height });
+    }
+    const from = places.get(menu)!.top;
+    rowsAt = rows.map(({ row }) => { const r = row.getBoundingClientRect(); return r.top + r.height / 2 + y - from; });
+    orbAt = { top: orb.parentElement!.getBoundingClientRect().top + y - from, stick: Number.parseFloat(getComputedStyle(orb).top) || 0, height: orb.offsetHeight };
+    free = Number.parseFloat(getComputedStyle(menu).paddingLeft);
+  }
+  /** Lage eines Abschnitts im Fenster. */
+  const at = (box: HTMLElement) => {
+    const p = places.get(box)!;
+    const top = p.top - scrolled;
+    return { top, bottom: top + p.height, height: p.height };
+  };
+  /** Lage eines angehefteten Teils im Fenster. */
+  const partAt = (part: HTMLElement) => {
+    const p = parts.get(part)!;
+    const s = at(p.section);
+    const top = !p.sticky ? s.top + p.off : s.top > 0 ? s.top : Math.min(0, s.bottom - p.box);
+    return { x: p.x, y: top + p.y, w: p.w, h: p.h };
+  };
   // Anteil der Breite, Größe, Startpunkt, Tempo, Farbe
   const FLOAT: [number, number, number, number, number][] = [
     [0.74, 0.165, 0.4, 0.13, 0.42], [0.24, 0.125, 2.6, 0.11, 0.3], [0.52, 0.1, 4.4, 0.15, 0.56], [0.9, 0.09, 3.3, 0.17, 0.7], [0.08, 0.075, 5.4, 0.16, 0.6],
@@ -266,11 +309,10 @@ export function createPage(host: Host) {
     return { x: width * (x + 0.035 * Math.sin(a * 2.3 + i)), y: height * (0.52 - 0.6 * Math.cos(a)), r: unit() * r * (1 + 0.07 * Math.sin(a * 3.1)), tone };
   };
   /** Kleine Kugeln am Rand, damit Text lesbar bleibt. */
-  let free = 20; // Rand der Seite: So weit dürfen sie ins Bild
   const edge = (i: number, t: number, box: HTMLElement): Blob => {
     if (i < 1 || i > 5) return { ...lamp(i, t), r: 0 };
     const [, r, phase, speed, tone] = FLOAT[i]!;
-    const b = box.getBoundingClientRect();
+    const b = at(box);
     const right = i % 2 === 1;
     const y = b.top + b.height * (0.12 + 0.17 * i) + 40 * Math.sin(phase + t * speed * 2);
     const size = Math.min(unit() * r * 0.62, free * 1.5);
@@ -290,16 +332,16 @@ export function createPage(host: Host) {
     {
       box: pour, ground: () => hex(POUR[drink].ground), stiff: 0.35,
       blobs(i, t) {
-        const g = cupCanvas.getBoundingClientRect();
-        if (i === 0) return { x: g.left + g.width / 2, y: g.top + g.height * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.height * 0.41, width * 0.42), tone: POUR[drink].ball };
+        const g = partAt(cupCanvas);
+        if (i === 0) return { x: g.x + g.w / 2, y: g.y + g.h * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.h * 0.41, width * 0.42), tone: POUR[drink].ball };
         if (i > 3) return { ...lamp(i, t), r: 0 };
         // Drei kleine lösen sich links und oben aus der großen und sinken wieder hinein. Rechts steht der Text.
         const a = [0, 2.75, 3.95, 4.9][i]! + 0.16 * Math.sin(t * 0.21 + i * 2);
-        const big = Math.min(g.height * 0.41, width * 0.42);
+        const big = Math.min(g.h * 0.41, width * 0.42);
         const far = big * (1.12 + 0.24 * Math.sin(t * (0.3 + 0.05 * i) + i * 2.1));
         const r = big * [0, 0.17, 0.11, 0.14][i]!;
-        const y = g.top + g.height * 0.56 + Math.sin(a) * far;
-        return { x: g.left + g.width / 2 + Math.cos(a) * far, y: narrow.matches ? Math.max(y, g.top + r + 6) : y, r, tone: [0, 0.5, 0.72, 0.62][i]! }; // hochkant steht über dem Becher Text
+        const y = g.y + g.h * 0.56 + Math.sin(a) * far;
+        return { x: g.x + g.w / 2 + Math.cos(a) * far, y: narrow.matches ? Math.max(y, g.y + r + 6) : y, r, tone: [0, 0.5, 0.72, 0.62][i]! }; // hochkant steht über dem Becher Text
       },
     },
     { box: menu, text: true, ground: () => hex("#fbeace"), stiff: 0.6, blobs: (i, t) => edge(i, t, menu) },
@@ -320,27 +362,44 @@ export function createPage(host: Host) {
       blobs(i, t) { // steigen aus dem Kaffeesee auf und sinken zurück
         const [x, r, phase, speed] = FLOAT[i]!;
         const up = Math.sin(phase + t * speed * 2.2);
-        return { x: width * x, y: foot.getBoundingClientRect().top + 40 - up * unit() * 0.14, r: unit() * r * 0.55, tone: 0.02 };
+        return { x: width * x, y: at(foot).top + 40 - up * unit() * 0.14, r: unit() * r * 0.55, tone: 0.02 };
       },
     },
   ];
   const blobs: Blob[] = Array.from({ length: BLOBS }, () => ({ ...NONE }));
   const pointer = { x: -1e4, y: -1e4 };
-  addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
+  if (matchMedia("(any-hover: hover)").matches) addEventListener("pointermove", (e) => { pointer.x = e.clientX; pointer.y = e.clientY; }, { passive: true });
   document.addEventListener("pointerleave", () => { pointer.x = pointer.y = -1e4; });
 
   function progress(box: HTMLElement): number {
-    const r = box.getBoundingClientRect();
+    const r = at(box);
     return clamp(-r.top / Math.max(1, r.height - height));
   }
 
   let clockwork = 0; // Zeit der Lavalampe, steht bei „Bewegung reduzieren“
   let settled = false;
-  let slow = 0;
+  let tint = "";
+  // Kommt das Gerät nicht mit, wird gröber gerechnet. Bringt das nichts (Stromsparen erlaubt nur 30 Bilder), gilt wieder volle Schärfe.
+  const pace = { sum: 0, count: 0, before: 0, tries: 0 };
+  function watchPace(dt: number): void {
+    if (!fluid || pace.tries > 3) return;
+    pace.sum += dt;
+    if (++pace.count < 30) return;
+    const mean = pace.sum / pace.count;
+    pace.sum = pace.count = 0;
+    if (mean < 0.021) return;
+    if (pace.before && mean > pace.before * 0.93) {
+      pace.tries = 9;
+      return fluid.setQuality(1);
+    }
+    pace.before = mean;
+    pace.tries++;
+    fluid.setQuality(0.78 ** pace.tries);
+  }
   function pourLava(dt: number): void {
     if (!fluid) return;
     const shares: number[] = scenes.map((s) => {
-      const r = s.box.getBoundingClientRect();
+      const r = at(s.box);
       return clamp((Math.min(r.bottom, height) - Math.max(r.top, 0)) / height);
     });
     if (!shares.some((v) => v > 0)) shares[0] = 1; // noch im Spiegel
@@ -391,28 +450,31 @@ export function createPage(host: Host) {
       b.tone += (want.tone - b.tone) * k;
     }
     settled = true;
-    const sloganNear = visit.getBoundingClientRect().top < height && !still();
+    const sloganNear = at(visit).top < height && !still();
+    const lake = at(foot).top;
     const helloShown = still() ? 0 : smoothstep(0.62, 0.95, opened());
+    const words = partAt(sloganNear ? slogan : hello);
     fluid.draw(blobs, {
-      time: clockwork, pool: foot.getBoundingClientRect().top + 6, back,
-      text: sloganNear ? 1 : 0, textAlpha: sloganNear ? 1 - smoothstep(0.62, 0.72, visitAt()) : helloShown, lens: Math.min(26, unit() * 0.026),
+      time: clockwork, pool: lake + 6, back,
+      text: { index: Number(sloganNear), x: words.x, y: words.y, alpha: sloganNear ? 1 - smoothstep(0.62, 0.72, visitAt()) : helloShown }, lens: Math.min(26, unit() * 0.026),
     });
-    document.documentElement.style.setProperty("--ground", foot.getBoundingClientRect().top < 0 ? "var(--espresso)" : `rgb(${back.map(Math.round).join(" ")})`);
-    // Kommt das Gerät dauerhaft nicht mit, wird gröber gerechnet.
-    slow = dt > 0.024 ? slow + 1 : Math.max(slow - 1, 0);
-    if (slow > 45) {
-      slow = 0;
-      fluid.slower();
-    }
+    // Nur dort setzen, wo die Farbe gebraucht wird, und nur wenn sie sich ändert: Sonst rechnet der Browser die ganze Seite neu.
+    const next = lake < 0 ? "var(--espresso)" : `rgb(${back.map(Math.round).join(" ")})`;
+    if (next !== tint) for (const e of [host.bar, orb]) e.style.setProperty("--ground", tint = next);
+    watchPace(dt);
   }
 
   /** Wie weit das Fenster im Spiegel offen ist, 0 bis 1. */
-  const opened = () => clamp((scrollY - host.end()) / (height * THROUGH));
+  const opened = () => clamp((scrolled - host.end()) / (height * THROUGH));
 
   let clip = "";
+  let windowed = "";
   function openWindow(): void {
     const t = opened();
     const seen = t > 0 ? 1 : host.strength();
+    const key = `${t} ${seen} ${width} ${height}`;
+    if (key === windowed) return;
+    windowed = key;
     lava.style.visibility = seen > 0 ? "visible" : "hidden";
     lava.style.opacity = seen.toFixed(3);
     hold.style.visibility = t > 0.25 ? "visible" : "hidden";
@@ -427,6 +489,8 @@ export function createPage(host: Host) {
     if (next !== clip) lava.style.clipPath = hold.style.clipPath = clip = next;
   }
 
+  let row = -1;
+  let passing = 0;
   function sections(): void {
     if (near(pour)) {
       const p = progress(pour);
@@ -440,21 +504,24 @@ export function createPage(host: Host) {
       }
       const f = cup.at;
       const up = f < 23 ? 0.1 : f < 51 ? 0.05 + 0.5 * smoothstep(20, 50, f) : f < 75 ? 0.55 + 0.4 * smoothstep(50, 75, f) : 1.2;
-      step.style.setProperty("--up", up.toFixed(3));
+      step.style.translate = `0 ${(-0.58 * up * parts.get(cupCanvas)!.h).toFixed(1)}px`;
       step.classList.toggle("on", f > 3);
     }
     if (near(menu)) {
       menuCup.update(tickTime, still());
       if (narrow.matches && rows.length) { // am Handy wählt das Scrollen: die Zeile knapp unter dem Becher
-        const line = orb.getBoundingClientRect().bottom + 70;
-        let best = rows[0]!;
+        const { top } = at(menu);
+        const line = Math.max(top + orbAt.top, orbAt.stick) + orbAt.height + 70;
+        let best = 0;
         let gap = Infinity;
-        for (const r of rows) {
-          const b = r.row.getBoundingClientRect();
-          const d = Math.abs(b.top + b.height / 2 - line);
-          if (d < gap) [best, gap] = [r, d];
-        }
-        if (gap < 200) serve(best.item);
+        rowsAt.forEach((middle, i) => {
+          const d = Math.abs(top + middle - line);
+          if (d < gap) [best, gap] = [i, d];
+        });
+        // Erst wechseln, wenn die Zeile einen Moment stehen bleibt. Beim schnellen Wischen huschen sonst alle neun Getränke durch.
+        passing = best === row ? passing + tickTime : 0;
+        row = best;
+        if (gap < 200 && (passing > 0.09 || still())) serve(rows[best]!.item);
       }
     }
     if (near(visit)) {
@@ -462,8 +529,10 @@ export function createPage(host: Host) {
       const ring = Math.max(r - unit() * 0.022, 0);
       const shown = still() || !fluid ? 1 : open;
       map.style.visibility = shown > 0 ? "visible" : "hidden";
-      map.style.clipPath = shown >= 1 ? "none" : `circle(${ring.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`;
-      map.style.setProperty("--zoom", mix(1.7, 1.04, shown).toFixed(4));
+      if (shown > 0) {
+        map.style.clipPath = shown >= 1 ? "none" : `circle(${ring.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`;
+        sheet.style.scale = mix(1.7, 1.04, shown).toFixed(4);
+      }
       const ready = still() || !fluid || q > 0.8;
       card.classList.toggle("on", ready);
       pin.classList.toggle("on", ready);
@@ -471,7 +540,7 @@ export function createPage(host: Host) {
     }
   }
   const near = (box: HTMLElement) => {
-    const r = box.getBoundingClientRect();
+    const r = at(box);
     return r.top < height * 1.3 && r.bottom > -height * 0.3;
   };
 
@@ -479,16 +548,16 @@ export function createPage(host: Host) {
     if (opened() < 0.5) return "rundgang";
     const middle = height * 0.5;
     for (const [box, id] of [[menu, "karte"], [visit, "besuch"], [reviews, "bewertungen"]] as const) {
-      const r = box.getBoundingClientRect();
+      const r = at(box);
       if (r.top <= middle && r.bottom > middle) return id;
     }
-    const cupTop = pour.getBoundingClientRect();
+    const cupTop = at(pour);
     return cupTop.top <= middle && cupTop.bottom > middle ? "karte" : "";
   }
 
   /** Läuft gerade Text unter der Kopfzeile durch? */
   const underBar = () => opened() >= 1 && [menu, reviews, foot].some((box) => {
-    const r = box.getBoundingClientRect();
+    const r = at(box);
     return r.top < 40 && r.bottom > 90;
   });
 
@@ -513,6 +582,7 @@ export function createPage(host: Host) {
     }, 380);
   }
 
+  new ResizeObserver(() => { if (laidOut) measure(); }).observe(root); // etwa wenn die Schrift geladen ist
   let tickTime = 0;
   let laidOut = false;
   let prepared = false;
@@ -545,11 +615,18 @@ export function createPage(host: Host) {
       laidOut = true;
       settled = false;
       fluid?.resize(w, h);
-      free = Number.parseFloat(getComputedStyle(menu).paddingLeft);
+      measure();
     },
-    written: () => fluid?.rewrite(),
-    update(dt: number): void {
+    /** Text hat sich geändert (Schrift geladen): neu messen und die große Schrift neu malen. */
+    written(): void {
+      if (!laidOut) return;
+      measure();
+      fluid?.rewrite();
+    },
+    /** y: Scrollposition. Sie hier selbst zu lesen, nachdem schon etwas verändert wurde, ließe den Browser alles doppelt berechnen. */
+    update(dt: number, y: number): void {
       tickTime = dt;
+      scrolled = y;
       openWindow();
       host.mark(where(), underBar());
       if (lava.style.visibility === "hidden" || document.hidden) return;

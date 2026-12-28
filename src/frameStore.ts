@@ -2,7 +2,7 @@ type Options<R, B> = {
   count: number;
   /** Nur diese Bilder laden, sonst alle. */
   only?: number[];
-  /** So viele Bilder vor und nach der aktuellen Stelle bleiben entpackt. */
+  /** 2 * radius + 1 Bilder bleiben entpackt, drei Viertel davon in Laufrichtung voraus. */
   radius: number;
   load: (index: number) => Promise<R>;
   decode: (raw: R) => Promise<B>;
@@ -15,6 +15,8 @@ const PARALLEL = 6;
 const DECODING = 4;
 const ATTEMPTS = 3;
 const REVIVE_AFTER = 5000;
+/** Über mehr fehlende Bilder hinweg wird nicht geblendet, sonst sieht man alles doppelt. */
+const WIDEST = 8;
 
 /** Erst jedes 16. Bild, dann jedes 8. und so weiter: Früh ist überall etwas da. */
 export function loadOrder(count: number): number[] {
@@ -40,11 +42,15 @@ export class FrameStore<R, B extends { close(): void }> {
   private queue: number[];
   private attempts = new Map<number, number>();
   private center = 0;
+  private forward = 1; // Laufrichtung, 1 oder -1
+  private lead = 0; // so viele Bilder ist man weiter, bis ein jetzt begonnenes Bild fertig ist
+  private wanted: number[] = [];
   private disposed = false;
 
   constructor(private readonly o: Options<R, B>) {
     this.queue = o.only ? [...o.only] : loadOrder(o.count);
     this.total = this.queue.length;
+    this.plan();
   }
 
   get size(): number {
@@ -76,14 +82,38 @@ export class FrameStore<R, B extends { close(): void }> {
   }
 
   focus(index: number): void {
-    this.center = index;
-    if (Date.now() - this.revivedAt > REVIVE_AFTER && this.window().some((i) => this.abandoned.has(i))) this.revive();
+    if (index !== this.center) {
+      const step = index - this.center;
+      const speed = Math.abs(step) > this.o.radius ? 0 : Math.abs(step); // ein Sprung ist kein Tempo
+      this.forward = Math.sign(step);
+      this.lead = Math.min(speed * 2, this.o.radius);
+      this.center = index;
+      this.plan();
+    } else if (this.lead > 0) {
+      this.lead = 0;
+      this.plan();
+    }
+    if (Date.now() - this.revivedAt > REVIVE_AFTER && this.wanted.some((i) => this.abandoned.has(i))) this.revive();
     this.pump();
   }
 
   nearest(index: number): B | null {
     const close = this.closest(this.bitmaps.keys(), index);
     return close === null ? null : this.bitmaps.get(close)!;
+  }
+
+  /** Die beiden Bilder um eine Stelle und wie viel vom zweiten zu sehen ist. Fehlt eins, geht es weich bis zum nächsten. */
+  around(at: number): { low: B; high: B; mix: number } | null {
+    let low = -Infinity;
+    let high = Infinity;
+    for (const k of this.bitmaps.keys()) {
+      if (k <= at && k > low) low = k;
+      if (k >= at && k < high) high = k;
+    }
+    if (low === high) return { low: this.bitmaps.get(low)!, high: this.bitmaps.get(low)!, mix: 0 };
+    if (high - low > WIDEST) low = high = at - low <= high - at ? low : high;
+    const from = this.bitmaps.get(low);
+    return from ? { low: from, high: this.bitmaps.get(high)!, mix: high > low ? (at - low) / (high - low) : 0 } : null;
   }
 
   dispose(): void {
@@ -94,15 +124,15 @@ export class FrameStore<R, B extends { close(): void }> {
     this.raws.clear();
   }
 
-  private window(): number[] {
+  /** Bilder um die aktuelle Stelle, das wichtigste zuerst: in Laufrichtung voraus, bei hohem Tempo gleich weiter vorn. */
+  private plan(): void {
     const { radius, count } = this.o;
-    const out: number[] = [];
-    for (let d = 0; d <= radius; d++) {
-      for (const i of d === 0 ? [this.center] : [this.center + d, this.center - d]) {
-        if (i >= 0 && i < count) out.push(i);
-      }
-    }
-    return out;
+    const ahead = Math.ceil(radius * 1.5);
+    const cost = (d: number) => Math.abs(d - this.lead) + (d < 0 ? 2 : 0);
+    this.wanted = Array.from({ length: 2 * radius + 1 }, (_, i) => i - (2 * radius - ahead))
+      .sort((a, b) => cost(a) - cost(b))
+      .map((d) => this.center + d * this.forward)
+      .filter((i) => i >= 0 && i < count);
   }
 
   private closest(keys: Iterable<number>, index: number): number | null {
@@ -113,7 +143,7 @@ export class FrameStore<R, B extends { close(): void }> {
 
   /** Was gerade zu sehen ist, wird zuerst geladen, danach der Rest von grob nach fein. */
   private next(): number | undefined {
-    const near = new Set(this.window());
+    const near = new Set(this.wanted);
     const at = this.queue.findIndex((i) => near.has(i));
     return at >= 0 ? this.queue.splice(at, 1)[0] : this.queue.shift();
   }
@@ -159,8 +189,8 @@ export class FrameStore<R, B extends { close(): void }> {
   private pump(): void {
     while (!this.disposed && this.pending.size < DECODING) {
       const known = (i: number) => this.bitmaps.has(i) || this.pending.has(i);
-      let index = this.window().find((i) => this.raws.has(i) && !known(i));
-      if (index === undefined && !this.window().some(known)) {
+      let index = this.wanted.find((i) => this.raws.has(i) && !known(i));
+      if (index === undefined && !this.wanted.some(known)) {
         // Rund um die Stelle ist noch nichts geladen: wenigstens das nächstgelegene Bild zeigen.
         const close = this.closest(this.raws.keys(), this.center);
         if (close !== null && !known(close)) index = close;
@@ -189,8 +219,10 @@ export class FrameStore<R, B extends { close(): void }> {
 
   private trim(): void {
     while (this.bitmaps.size > 2 * this.o.radius + 1) {
+      // Was hinter einem liegt, zählt dreifach: So bleibt genau das Fenster aus plan() übrig.
+      const away = (k: number) => (k - this.center) * this.forward * (Math.sign(k - this.center) === this.forward ? 1 : -3);
       let far = this.center;
-      for (const k of this.bitmaps.keys()) if (Math.abs(k - this.center) >= Math.abs(far - this.center)) far = k;
+      for (const k of this.bitmaps.keys()) if (away(k) >= away(far)) far = k;
       this.bitmaps.get(far)?.close();
       this.bitmaps.delete(far);
     }

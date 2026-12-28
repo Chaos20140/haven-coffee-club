@@ -3,6 +3,7 @@
  * Die Bilder kommen aus Blender (blender/ideen/becher_fuellen.py, „karte“), die kalten sind die vollen Becher aus dem Abschnitt darüber.
  */
 import { smoothstep } from "../timeline";
+import { fetchImage, unpack } from "../unpack";
 
 /** Ausschnitt des Bildes, der gezeigt wird: links, oben, Breite, Höhe als Anteil. */
 const CUT = { x: 0.05, y: 0.3, w: 0.9, h: 0.7 };
@@ -22,26 +23,26 @@ export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
   const layer = () => Object.assign(document.createElement("canvas"), CUP_SIZE).getContext("2d")!;
   const before = layer(); // was beim Wechsel zu sehen war
   const part = layer();
-  const files = new Map<string, Promise<ImageBitmap>>();
+  const files = new Map<string, Promise<HTMLCanvasElement>>();
   let wanted = "";
-  let now: ImageBitmap | null = null;
+  let now: HTMLCanvasElement | null = null;
   let t = 1;
   let changed = false;
 
-  function load(name: string): Promise<ImageBitmap> {
+  function load(name: string): Promise<HTMLCanvasElement> {
     let f = files.get(name);
     if (!f) {
-      f = fetch(`${base}seite/becher/${name}.webp`).then(async (r) => {
-        if (!r.ok || !r.headers.get("content-type")?.startsWith("image/")) throw new Error(`Becher ${name}: ${r.status}`);
-        return createImageBitmap(await r.blob());
+      f = fetchImage(`${base}seite/becher/${name}.webp`).then((file) => unpack(file)).then((image) => {
+        const cut = layer(); // als Leinwand bleibt der Becher auf der Grafikkarte
+        cut.drawImage(image, image.width * CUT.x, image.height * CUT.y, image.width * CUT.w, image.height * CUT.h, 0, 0, width, height);
+        image.close();
+        return cut.canvas;
       });
       f.catch(() => files.delete(name)); // beim nächsten Antippen neu versuchen
       files.set(name, f);
     }
     return f;
   }
-  const put = (to: CanvasRenderingContext2D, image: ImageBitmap) =>
-    to.drawImage(image, image.width * CUT.x, image.height * CUT.y, image.width * CUT.w, image.height * CUT.h, 0, 0, width, height);
 
   /** Behält von einem Bild nur den Teil unter (oder über) der steigenden Kante. */
   function keep(edge: number, tilt: number, under: boolean): void {
@@ -59,13 +60,12 @@ export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
     pen.globalCompositeOperation = "source-over";
     pen.clearRect(0, 0, width, height);
     if (!now) return;
-    if (t >= 1) return put(pen, now);
+    if (t >= 1) return pen.drawImage(now, 0, 0);
     const edge = height * (1.04 - 1.08 * smoothstep(0, 1, t));
     const tilt = 1.8 * Math.sin(t * 9) * (1 - t); // schwappt beim Steigen
     for (const under of [false, true]) {
       part.clearRect(0, 0, width, height);
-      if (under) put(part, now);
-      else part.drawImage(before.canvas, 0, 0);
+      part.drawImage(under ? now : before.canvas, 0, 0);
       keep(edge, tilt, under);
       pen.globalCompositeOperation = "lighter"; // beide Teile ergeben zusammen wieder genau einen Becher
       pen.drawImage(part.canvas, 0, 0);
