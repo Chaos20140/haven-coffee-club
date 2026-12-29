@@ -1,9 +1,10 @@
 /** Die aktuelle Sprache. Alles, was über say() oder onLanguage() beschriftet wird, wechselt beim Umschalten von selbst mit. */
-import { isLanguage, pickLanguage, type Language } from "./content";
+import { isLanguage, type Language } from "./content";
 import { remember } from "./remember";
 
 const saved = remember.get("sprache");
-let current: Language = isLanguage(saved) ? saved : pickLanguage(navigator.languages ?? []);
+/** Das Café liegt in Paris: Die Seite beginnt immer auf Französisch, bis jemand oben eine andere Sprache wählt. */
+let current: Language = isLanguage(saved) ? saved : "fr";
 const fills: (() => void)[] = [];
 
 export const language = (): Language => current;

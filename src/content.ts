@@ -105,12 +105,3 @@ export const contains = (l: Language, ids: readonly AllergenId[]): string =>
 
 export const isLanguage = (v: unknown): v is Language => LANGUAGES.includes(v as Language);
 export const isDrink = (v: unknown): v is DrinkId => DRINKS.some((d) => d.id === v);
-
-/** Das Café liegt in Paris: Wer weder Deutsch noch Englisch eingestellt hat, bekommt Französisch. */
-export function pickLanguage(wanted: readonly string[]): Language {
-  for (const w of wanted) {
-    const short = w.slice(0, 2).toLowerCase();
-    if (isLanguage(short)) return short;
-  }
-  return "fr";
-}
