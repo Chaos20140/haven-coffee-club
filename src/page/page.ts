@@ -8,7 +8,8 @@ import { button, el, image, outside } from "../dom";
 import { language, onLanguage, say } from "../language";
 import { smoothstep } from "../timeline";
 import { euros, HOURS, MAPS, MENU, OPENED, PAGE, parisNow, POUR, weekOf, type MenuItem } from "./content";
-import { createCup, stepAt } from "./cup";
+import { createCup } from "./cup";
+import { stepAt } from "./cupscript";
 import { LINKS, type PageId } from "./header";
 import { BLOBS, createLava, type Blob } from "./lava";
 import { createMenuCup, onCup } from "./menucup";
@@ -69,11 +70,9 @@ export function createPage(host: Host) {
 
   // ---- Der Becher füllt sich ----
   let drink: DrinkId = host.drink;
-  const cupCanvas = el("canvas");
-  cupCanvas.width = 600;
-  cupCanvas.height = 844;
-  cupCanvas.setAttribute("role", "img");
-  const cup = createCup(cupCanvas, base);
+  const step = el("div", "step", el("strong"), el("span"));
+  const cup = createCup(base, step);
+  cup.element.setAttribute("role", "img");
   const taste = el("p", "flavor");
   const choices = DRINKS.map((d) => {
     const b = button("", () => pick(d.id), POUR[d.id].short);
@@ -91,8 +90,7 @@ export function createPage(host: Host) {
     pick(DRINKS[next]!.id);
     choices[next]!.focus();
   });
-  const step = el("div", "step", el("strong"), el("span"));
-  const glass = el("div", "glass", cupCanvas, step);
+  const glass = el("div", "glass", cup.element, step);
   const pour = el("section", "", el("div", "hold", el("div", "ask", say(el("h2"), () => t().ask), choice, taste), glass));
   pour.id = "becher";
   let shownStep = "";
@@ -112,7 +110,7 @@ export function createPage(host: Host) {
     const d = DRINKS.find((x) => x.id === drink)!;
     const text = d.text[language()];
     taste.replaceChildren(text.taste, el("br"), `${text.ingredients}. ${contains(language(), d.contains)}`);
-    cupCanvas.setAttribute("aria-label", t().filling(d.name));
+    cup.element.setAttribute("aria-label", t().filling(d.name));
     choice.setAttribute("aria-label", t().drink);
     shownStep = "";
   }
@@ -303,7 +301,7 @@ export function createPage(host: Host) {
       const r = box.getBoundingClientRect();
       places.set(box, { top: r.top + y, height: r.height });
     }
-    for (const [part, section] of [[hello, start], [cupCanvas, pour], [slogan, visit]] as const) {
+    for (const [part, section] of [[hello, start], [cup.element, pour], [slogan, visit]] as const) {
       const holder = section.firstElementChild as HTMLElement;
       const h = holder.getBoundingClientRect();
       const r = part.getBoundingClientRect();
@@ -365,7 +363,7 @@ export function createPage(host: Host) {
     {
       box: pour, ground: () => hex(POUR[drink].ground), stiff: 0.35,
       blobs(i, t) {
-        const g = partAt(cupCanvas);
+        const g = partAt(cup.element);
         if (i === 0) return { x: g.x + g.w / 2, y: g.y + g.h * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.h * 0.41, width * 0.42) * (1 - smoothstep(0, 0.42, left(pour))), tone: POUR[drink].ball };
         if (i > 3) return { ...lamp(i, t), r: 0 };
         // Drei kleine lösen sich links und oben aus der großen und sinken wieder hinein. Rechts steht der Text.
@@ -562,16 +560,14 @@ export function createPage(host: Host) {
     if (near(pour)) {
       const { top, height: long } = at(pour);
       cup.update(-top / Math.max(1, long - height), tickTime, still());
-      const n = stepAt(Math.round(cup.at));
+      const f = cup.at;
+      const n = stepAt(Math.round(f));
       if (shownStep !== drink + n) {
         shownStep = drink + n;
         const [title, text] = t().steps[POUR[drink].steps[n]!];
         step.firstElementChild!.textContent = title;
         step.lastElementChild!.textContent = text;
       }
-      const f = cup.at;
-      const up = f < 23 ? 0.1 : f < 51 ? 0.05 + 0.5 * smoothstep(20, 50, f) : f < 75 ? 0.55 + 0.4 * smoothstep(50, 75, f) : 1.2;
-      step.style.translate = `0 ${(-0.58 * up * parts.get(cupCanvas)!.h).toFixed(1)}px`;
       step.classList.toggle("on", f > 3);
     }
     if (near(menu)) {

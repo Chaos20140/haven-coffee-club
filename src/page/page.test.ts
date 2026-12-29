@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "../content";
 import { euros, HOURS, MENU, PAGE, parisNow, weekOf } from "./content";
-import { between, filesOf, iceAt, LAST, levelAt, lidAt, pour, RESTS, SHARED, stepAt, STARTS, STEPS, streamAt, wanted } from "./cup";
+import { filesOf } from "./cup";
+import { between, front, iceAt, keysOf, LAST, levelAt, LEVELS, lidAt, posesAt, pour, RATE, RESTS, stepAt, STARTS, STEPS, streamAt, wanted, wayTo, type Key, type Pose } from "./cupscript";
+import parts from "./becher.json";
 import { onCup } from "./menucup";
 import { windowAt } from "./page";
 
+const partsAt = (i: number) => parts.pegel[i]!;
 const pictures = new Set(Object.keys(import.meta.glob("../../public/seite/becher/*.webp")).map((f) => f.split("/").pop()));
 
 describe("Fenster im Spiegel", () => {
@@ -28,7 +31,7 @@ describe("Fenster im Spiegel", () => {
 
 describe("Becher", () => {
   it("hat jedes Bild, das die Seite anfragt", () => {
-    const needed = (["matcha", "sesam", "latte"] as const).flatMap((d) => Object.values(filesOf(d))).concat(SHARED);
+    const needed = (["matcha", "sesam", "latte"] as const).flatMap((d) => Object.values(filesOf(d)));
     expect(needed.filter((n) => !pictures.has(`${n}.webp`))).toEqual([]);
   });
   it("füllt sich gleichmäßig und ohne Sprung bis genau zur nächsten Höhe", () => {
@@ -103,6 +106,54 @@ describe("Becher", () => {
     }
     expect(lidAt(RESTS[3])).toBeCloseTo(0.46);
     expect(lidAt(LAST)).toBe(0);
+  });
+  it("lässt den Hintergrund nie durch das Getränk scheinen", () => {
+    for (let at = RESTS[1]; at <= LAST; at += 0.05) {
+      const all = posesAt(at);
+      const through = Array.from({ length: LEVELS }, (_, i) => 1 - all[`level${i}`]!.o).reduce((a, b) => a * b, 1);
+      expect(through, String(at)).toBeLessThan(1e-9);
+    }
+  });
+  it("schiebt jede Füllhöhe so, dass ihr Rand genau auf der gewünschten Höhe liegt", () => {
+    for (let at = 40; at <= 74; at += 0.37) {
+      const level = levelAt(at);
+      if (level < 0.25) continue;
+      const all = posesAt(at);
+      const { low, high } = between(level);
+      for (const i of [low, high]) if (all[`level${i}`]!.o > 0) expect(all[`level${i}`]!.y).toBeCloseTo(front(level) - front(partsAt(i)), 6);
+    }
+  });
+  /** Wo eine Schicht zur Zeit t (0 bis 1) steht, wenn der Browser zwischen den Stützstellen gerade weitergeht. */
+  const play = (keys: Key[], t: number): Pose => {
+    const b = keys.find((k) => k.t >= t)!;
+    const a = keys[Math.max(keys.indexOf(b) - 1, 0)]!;
+    const u = b.t > a.t ? (t - a.t) / (b.t - a.t) : 0;
+    return Object.fromEntries((["o", "y", "sx", "sy", "turn"] as const).map((f) => [f, a[f] + (b[f] - a[f]) * u])) as Pose;
+  };
+  it("gibt dem Browser für jeden Schritt einen Ablauf, der genau dem berechneten folgt", () => {
+    for (const [from, to] of [[0, 22], [22, 50], [50, 74], [74, LAST], [0, LAST], [LAST, 50], [31.4, 0]] as const) {
+      const way = wayTo({ at: from, speed: 0 }, to);
+      expect(way.at(-1)!.at).toBe(to);
+      expect(way.length / RATE).toBeLessThan(4);
+      const poses = way.map((m) => posesAt(m.at));
+      let moving = 0;
+      for (const name of Object.keys(poses[0]!)) {
+        const own = poses.map((p) => p[name]!);
+        const keys = keysOf(own);
+        if (!keys) {
+          expect(own.every((p) => p.o === own[0]!.o), name).toBe(true);
+          continue;
+        }
+        moving++;
+        expect([keys[0]!.t, keys.at(-1)!.t]).toEqual([0, 1]);
+        own.forEach((p, i) => {
+          const shown = play(keys, i / (own.length - 1));
+          expect(Math.abs(shown.o - p.o), `${name} Deckkraft`).toBeLessThan(0.005);
+          if (p.o > 0) expect(Math.abs(shown.y - p.y), `${name} Lage`).toBeLessThan(0.07);
+        });
+      }
+      expect(moving).toBeGreaterThan(2);
+    }
   });
   it("nennt den richtigen Schritt", () => {
     STEPS.forEach((s, i) => expect(stepAt(s)).toBe(i));
