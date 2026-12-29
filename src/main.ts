@@ -7,6 +7,7 @@ import { coverRect, createIntro, SIGN, type Format } from "./intro";
 import { speak } from "./language";
 import { createLoops } from "./loops";
 import { createOverlays } from "./overlays";
+import { shiftOf, type Shift } from "./motion";
 import { createHeader } from "./page/header";
 import { createPage, THROUGH } from "./page/page";
 import { createSeatView, type SeatView } from "./seatView";
@@ -18,7 +19,7 @@ const track = $("track");
 const stage = $("stage");
 const screen = $<HTMLCanvasElement>("film");
 const DARK = [30, 7, 8] as const;
-const film = createFilm(screen, DARK);
+const film = createFilm(screen, DARK, "flat");
 let seatFilm: Film | null = null;
 const seatCanvas = $<HTMLCanvasElement>("seat");
 const seen = $("seen");
@@ -200,10 +201,15 @@ function cover(w0: number, h0: number): Area {
   return { x: (film.width - w) / 2, y: (film.height - h) * crop + drop, width: w, height: h };
 }
 
+function placed(image: Picture, [sx, sy, dx, dy]: Shift): Area {
+  const { x, y, width: w, height: h } = cover(image.width, image.height);
+  return { x: x + w * (0.5 + dx - sx / 2), y: y + h * (0.5 + dy - sy / 2), width: w * sx, height: h * sy };
+}
 const paint = (image: Picture, alpha: number) => film.draw(image, cover(image.width, image.height), { alpha });
 
-/** Im Stand ein einziges scharfes Bild, unterwegs die Überblendung der beiden nächsten. */
-function paintFilm(frame: number, resting = false): void {
+/** Unterwegs die beiden nächsten Bilder übereinander, jedes dorthin gerückt, wo es gerade hingehört. Im Stand bleibt davon das nähere, das ist schärfer. */
+let clear = 0; // 0 unterwegs, 1 im Stand
+function paintFilm(frame: number): void {
   store.focus(Math.round(frame));
   if (store.size && previous) {
     previous.dispose();
@@ -213,9 +219,14 @@ function paintFilm(frame: number, resting = false): void {
   const pair = source.around(frame);
   if (!pair) return; // Noch gar nichts geladen: Der Hintergrund der Bühne bleibt stehen.
   film.begin();
-  if (resting) return paint(source.nearest(frame)!, 1);
-  paint(pair.low, 1);
-  if (pair.mix > 0) paint(pair.high, pair.mix);
+  const { low, high, from, to, mix } = pair;
+  if (from === to) return paint(low, 1); // genau auf einem Bild, oder der Nachbar fehlt noch
+  const one = placed(low, shiftOf(format, from, frame));
+  const two = placed(high, shiftOf(format, to, frame));
+  const full = one.x <= 0 && one.y <= 0 && one.x + one.width >= film.width && one.y + one.height >= film.height;
+  if (!full) film.draw(high, two); // füllt den schmalen Rand, den das erste Bild frei lässt
+  film.draw(low, one);
+  film.draw(high, two, { alpha: mix + (Math.round(mix) - mix) * clear });
 }
 
 /** Legt das fertige Bild der Station darüber. Gerade erst geladene Bilder erscheinen weich. */
@@ -237,7 +248,7 @@ function startSeat(): void {
     dirty = true;
   };
   if (!seatFilm) {
-    seatFilm = createFilm(seatCanvas, DARK);
+    seatFilm = createFilm(seatCanvas, DARK, "room");
     seatFilm.resize(film.width, film.height);
   }
   void createSeatView(seatFilm, base, show).then((created) => {
@@ -270,10 +281,10 @@ function label(scene: SceneId, real: number, canLook: boolean): void {
   seatCanvas.setAttribute("aria-label", t.seat);
 }
 
-function draw(resting: boolean): void {
+function draw(): void {
   const s = at(shown);
   if (s.frame > 60) startSeat(); // Spätestens hier, falls es vorher keine ruhige Phase gab
-  let frame = stills() ? STILLS[s.scene] : resting ? Math.round(s.frame) : s.frame;
+  let frame = stills() ? STILLS[s.scene] : s.frame;
   const real = stills() ? 1 : s.real;
   const showSeat = s.seat !== null && seat !== null;
   // Am Ende des Umsehens liegt darunter schon das erste Spiegelbild, dorthin wird übergeblendet.
@@ -291,7 +302,7 @@ function draw(resting: boolean): void {
     else store.focus(Math.round(frame));
   } else {
     if (!s.seat) drag = { yaw: 0, pitch: 0 };
-    paintFilm(frame, resting);
+    paintFilm(frame);
     paintStation(s.scene, real);
     loops.paint(film, cover(...(path.size[format] as [number, number])));
   }
@@ -338,7 +349,11 @@ function tick(now: number): void {
   // Den Rundumblick im Stillstand vorbereiten: Mitten in der Fahrt würde das kurz ruckeln.
   if (still >= 20 && store.loaded > 0.2) startSeat();
   if (store.loaded > 0.95 || at(shown).scene > 3) page.prepare(); // die Becherbilder erst, wenn die Fahrt da ist
-  if (still === 1) dirty = true; // Zum Stillstand ein scharfes Bild statt einer Überblendung
+  const rests = Number(gap === 0);
+  if (clear !== rests) {
+    clear = Math.min(Math.max(clear + (rests ? dt / 0.25 : -dt / 0.1), 0), 1);
+    dirty = true;
+  }
   // Bleibt jemand an einer Station stehen, bewegen sich die Leute dort weiter.
   const here = at(shown);
   const stay = film.moves && still >= 8 && !page.covers && !intro && !stills() && !document.hidden && here.real === 1 && stations.has(here.scene);
@@ -346,7 +361,7 @@ function tick(now: number): void {
   if (seat?.live(here.seat !== null && !stills() && !document.hidden, dt)) dirty = true;
   if (dirty) {
     dirty = false;
-    draw(gap === 0);
+    draw();
   }
   page.update(dt, y);
   if (covered !== page.covers) { // ganz verdeckt: Der Laden muss nicht mehr mitgezeichnet werden

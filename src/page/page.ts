@@ -445,6 +445,7 @@ export function createPage(host: Host) {
     sharpen(0.78 ** pace.tries);
   }
   let skipped = 0; // Zeit seit dem letzten Zeichnen
+  let restless = 0; // so weit waren die Kugeln zuletzt noch von ihrem Platz weg, Pixel
   function pourLava(dt: number): void {
     if (!fluid) return;
     // Ganz verdeckt von Stadtplan oder Fußzeile: nichts zu zeichnen
@@ -474,8 +475,10 @@ export function createPage(host: Host) {
     const beside = scenes.some((s, k) => s.text && shares[k]! > 0);
     const main = shares.indexOf(Math.max(...shares));
     // Neben Text ziehen die Kugeln so langsam, dass jedes zweite Bild reicht. Das lässt dem Handy Luft zum Scrollen.
+    // Wandern sie gerade in den nächsten Abschnitt, zählt aber jedes Bild, sonst sieht man sie springen.
     skipped += dt;
-    if (scenes[main]!.text && skipped < 0.03) return;
+    if (scenes[main]!.text && skipped < 0.03 && restless < 6) return;
+    restless = 0;
     dt = skipped;
     skipped = 0;
     const other = scenes.findIndex((s, k) => !s.text && shares[k]! > 0);
@@ -507,6 +510,7 @@ export function createPage(host: Host) {
         want.y += (dy / far) * push;
       }
       const b = blobs[i]!;
+      if (want.r > 0) restless = Math.max(restless, Math.abs(want.x - b.x), Math.abs(want.y - b.y));
       const k = settled && !still() ? 1 - Math.exp(-dt * mix(2.2 + 1.6 * (i % 3), 26, stiff)) : 1;
       b.x += (want.x - b.x) * k;
       b.y += (want.y - b.y) * k;

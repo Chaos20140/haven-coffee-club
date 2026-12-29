@@ -11,6 +11,17 @@ export type Program = {
   read(name: string, unit: number): void;
 };
 
+/**
+ * Fällt die Grafikkarte aus, sind auch gemalte Leinwände und ausgepackte Bilder leer. Am iPhone passiert das zum Beispiel, wenn die Seite
+ * lange im Hintergrund lag. Wer so etwas aufhebt, trägt sich hier ein und holt es neu.
+ */
+export const onGraphicsBack = new Set<() => void>();
+let telling = 0;
+function graphicsBack(): void {
+  clearTimeout(telling); // jede Leinwand meldet sich einzeln
+  telling = setTimeout(() => onGraphicsBack.forEach((f) => f()), 150) as unknown as number;
+}
+
 /** vertex: eigener Vertex-Shader, sonst füllt jeder Zug die ganze Fläche. */
 export function createGraphics(canvas: HTMLCanvasElement | OffscreenCanvas, sources: readonly string[], { vertex = CORNERS, ...look }: WebGLContextAttributes & { vertex?: string } = {}) {
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, powerPreference: "low-power", ...look });
@@ -78,6 +89,9 @@ export function createGraphics(canvas: HTMLCanvasElement | OffscreenCanvas, sour
     },
   };
   canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
-  canvas.addEventListener("webglcontextrestored", () => { if (build()) graphics.onRestore(); });
+  canvas.addEventListener("webglcontextrestored", () => {
+    if (build()) graphics.onRestore();
+    graphicsBack();
+  });
   return graphics;
 }

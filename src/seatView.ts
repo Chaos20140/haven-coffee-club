@@ -53,7 +53,11 @@ export function placeOf(pane: View, eye: View): number[] {
  */
 export async function createSeatView(film: Film, base: string, onAvailable: (ok: boolean) => void): Promise<SeatView | null> {
   if (!(await film.ready)) return null;
-  const picture = async (url: string) => film.keep(await unpack(await fetchImage(`${base}${url}.webp`)));
+  const picture = async (url: string) => {
+    const image = film.keep(await unpack(await fetchImage(`${base}${url}.webp`)));
+    await film.settled; // vorher wäre es noch nicht zu sehen
+    return image;
+  };
   let faces: { image: Picture; view: View }[] = [];
   const fill = async () => {
     faces = await Promise.all(FACES.map(async ([name, yaw, pitch]) => ({ image: await picture(`seat/${name}`), view: { yaw, pitch, fov: 90, aspect: 1 } })));

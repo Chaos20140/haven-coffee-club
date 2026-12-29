@@ -97,28 +97,22 @@ export class FrameStore<R, B extends { close(): void }> {
     this.pump();
   }
 
-  /** Genau dieses Bild, falls es schon entpackt ist. */
-  exact(index: number): B | null {
-    return this.bitmaps.get(index) ?? null;
-  }
-
   nearest(index: number): B | null {
     const close = this.closest(this.bitmaps.keys(), index);
     return close === null ? null : this.bitmaps.get(close)!;
   }
 
-  /** Die beiden Bilder um eine Stelle und wie viel vom zweiten zu sehen ist. Fehlt eins, geht es weich bis zum nächsten. */
-  around(at: number): { low: B; high: B; mix: number } | null {
+  /** Die beiden Bilder um eine Stelle, ihre Nummern und wie viel vom zweiten zu sehen ist. Fehlt eins, geht es weich bis zum nächsten. */
+  around(at: number): { low: B; high: B; from: number; to: number; mix: number } | null {
     let low = -Infinity;
     let high = Infinity;
     for (const k of this.bitmaps.keys()) {
       if (k <= at && k > low) low = k;
       if (k >= at && k < high) high = k;
     }
-    if (low === high) return { low: this.bitmaps.get(low)!, high: this.bitmaps.get(low)!, mix: 0 };
     if (high - low > WIDEST) low = high = at - low <= high - at ? low : high;
     const from = this.bitmaps.get(low);
-    return from ? { low: from, high: this.bitmaps.get(high)!, mix: high > low ? (at - low) / (high - low) : 0 } : null;
+    return from ? { low: from, high: this.bitmaps.get(high)!, from: low, to: high, mix: high > low ? (at - low) / (high - low) : 0 } : null;
   }
 
   dispose(): void {

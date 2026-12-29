@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LANGUAGES } from "../content";
 import { euros, HOURS, MENU, PAGE, parisNow, weekOf } from "./content";
-import { FRAMES, frameName, iceAt, LAST, lidAt, pour, RESTS, stepAt, STARTS, STEPS, wanted } from "./cup";
+import { between, filesOf, iceAt, LAST, levelAt, lidAt, pour, RESTS, SHARED, stepAt, STARTS, STEPS, streamAt, wanted } from "./cup";
 import { onCup } from "./menucup";
 import { windowAt } from "./page";
 
@@ -27,18 +27,39 @@ describe("Fenster im Spiegel", () => {
 });
 
 describe("Becher", () => {
-  it("holt gemeinsame Bilder nur einmal", () => {
-    expect(frameName("matcha", 22)).toBe("m22.webp");
-    expect(frameName("latte", 30)).toBe("m30.webp");
-    expect(frameName("latte", 60)).toBe("l60.webp");
-    expect(frameName("sesam", 22)).toBe("m22.webp");
-    expect(frameName("sesam", 24)).toBe("s24.webp");
-  });
   it("hat jedes Bild, das die Seite anfragt", () => {
-    const missing = (["matcha", "sesam", "latte"] as const).flatMap((d) => FRAMES.map((i) => frameName(d, i)))
-      .concat("eis.webp", "deckel.webp", "leer-hinten.webp", "leer-vorn.webp")
-      .filter((n) => !pictures.has(n));
-    expect([...new Set(missing)]).toEqual([]);
+    const needed = (["matcha", "sesam", "latte"] as const).flatMap((d) => Object.values(filesOf(d))).concat(SHARED);
+    expect(needed.filter((n) => !pictures.has(`${n}.webp`))).toEqual([]);
+  });
+  it("füllt sich gleichmäßig und ohne Sprung bis genau zur nächsten Höhe", () => {
+    expect([0, 22, 50, 74, LAST].map(levelAt).map((v) => +v.toFixed(6))).toEqual([0, 0, 0.58, 1, 1]);
+    let last = 0;
+    for (let at = 22; at <= 74; at += 0.3) { // ein Bild des Bildschirms
+      const level = levelAt(at);
+      expect(level).toBeGreaterThanOrEqual(last);
+      expect((level - last) * 350).toBeLessThan(3.2); // Pixel, die der Rand dabei steigt
+      last = level;
+    }
+  });
+  it("steigt erst, wenn der Strahl unten ankommt, und hört auf, bevor er abreißt", () => {
+    expect(streamAt(10)).toBeNull();
+    expect(streamAt(80)).toBeNull();
+    for (let at = 22.1; at < 74; at += 0.1) {
+      const s = streamAt(at);
+      const rising = levelAt(at + 0.1) - levelAt(at) > 1e-9;
+      if (rising && s) expect(s.tip === 1 || at + 0.1 >= (s.second ? 52 : 24)).toBe(true);
+      if (s) expect(s.tail).toBeLessThanOrEqual(s.tip);
+    }
+  });
+  it("findet zu jeder Füllhöhe die beiden gerenderten daneben", () => {
+    expect(between(0)).toEqual({ low: 0, high: 0, mix: 0 });
+    expect(between(1).mix).toBeCloseTo(0);
+    for (let v = 0; v <= 1; v += 0.007) {
+      const { low, high, mix } = between(v);
+      expect(high - low).toBeLessThanOrEqual(1);
+      expect(mix).toBeGreaterThanOrEqual(0);
+      expect(mix).toBeLessThanOrEqual(1);
+    }
   });
   /** Alle Stellen auf dem Weg von from nach to, 60 Mal je Sekunde. */
   const way = (from: number, to: number) => {

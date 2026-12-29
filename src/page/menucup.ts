@@ -2,6 +2,7 @@
  * Der Haven-Becher neben der Speisekarte. Er bleibt stehen, beim Wechsel steigt das neue Getränk von unten hoch.
  * Die Bilder kommen aus Blender (blender/ideen/becher_fuellen.py, „karte“), die kalten sind die vollen Becher aus dem Abschnitt darüber.
  */
+import { onGraphicsBack } from "../shader";
 import { smoothstep } from "../timeline";
 import { fetchImage, unpack } from "../unpack";
 
@@ -72,7 +73,14 @@ export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
     }
   }
 
-  return {
+  onGraphicsBack.add(() => {
+    files.clear();
+    const name = wanted;
+    wanted = "";
+    now = null;
+    if (name) cup.show(name);
+  });
+  const cup = {
     prepare: (names: readonly string[]) => names.forEach((n) => void load(n).catch(() => {})),
     show(name: string): void {
       if (name === wanted) return;
@@ -93,4 +101,5 @@ export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
       paint();
     },
   };
+  return cup;
 }
