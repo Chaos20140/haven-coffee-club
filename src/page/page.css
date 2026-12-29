@@ -144,7 +144,15 @@
 @media (hover: hover) { #page .group button:hover { background: none; } }
 .orb { position: sticky; top: calc(var(--kopf) + 5vh); display: flex; justify-content: flex-start; }
 .mug { position: relative; height: min(66vh, 40vw); aspect-ratio: 540 / 591; margin-left: -4%; }
-.mug canvas { display: block; width: 100%; height: 100%; }
+/* Zwei Ausschnitte mit gemeinsamer Kante, siehe menucup.ts. Im Stillstand liegt sie über dem Becher, dann ist nur das neue Getränk zu sehen. */
+.pour { position: absolute; inset: 0; }
+.pour > div { position: absolute; left: -70%; width: 240%; height: 130%; overflow: hidden; will-change: transform; }
+.pour .above { bottom: 100%; transform-origin: 50% 100%; transform: translateY(-8%); -webkit-mask-image: linear-gradient(to top, transparent, #000 3.1%); mask-image: linear-gradient(to top, transparent, #000 3.1%); }
+.pour .below { top: 0; transform-origin: 50% 0; transform: translateY(-10.3846%); -webkit-mask-image: linear-gradient(transparent, #000 5.4%); mask-image: linear-gradient(transparent, #000 5.4%); }
+.pour > div > div { position: absolute; left: 29.1667%; width: 41.6667%; height: 76.9231%; will-change: transform; transform-origin: 50% 0; }
+.pour .above > div { top: 100%; }
+.pour .below > div { top: 0; transform: translateY(13.5%); }
+.pour canvas { display: block; width: 100%; height: 100%; }
 .tags li { position: absolute; left: calc(var(--side) * 100%); bottom: calc(var(--up) * 100%); padding-left: 56px; translate: 0 50%; font-size: 18px; font-weight: 500; line-height: 1.15; white-space: nowrap; animation: arrive 500ms 380ms var(--sanft) backwards; }
 .tags li::before { content: ""; position: absolute; left: 6px; top: 50%; width: 40px; height: 2px; background: var(--espresso); }
 @keyframes arrive { from { opacity: 0; translate: -12px 50%; } }

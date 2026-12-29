@@ -2,6 +2,7 @@
  * Der Haven-Becher neben der Speisekarte. Er bleibt stehen, beim Wechsel steigt das neue Getränk von unten hoch.
  * Die Bilder kommen aus Blender (blender/ideen/becher_fuellen.py, „karte“), die kalten sind die vollen Becher aus dem Abschnitt darüber.
  */
+import { el } from "../dom";
 import { onGraphicsBack } from "../shader";
 import { smoothstep } from "../timeline";
 import { fetchImage, unpack } from "../unpack";
@@ -18,26 +19,33 @@ export function onCup(level: number): { side: number; up: number } {
   return { side: (0.5 + half - CUT.x) / CUT.w, up: 1 - (y - CUT.y) / CUT.h };
 }
 
-export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
-  const { width, height } = Object.assign(canvas, CUP_SIZE);
-  const pen = canvas.getContext("2d")!;
-  const layer = () => Object.assign(document.createElement("canvas"), CUP_SIZE).getContext("2d")!;
-  const before = layer(); // was beim Wechsel zu sehen war
-  const part = layer();
+const SOFT = 0.11; // so breit ist die weiche Kante, als Anteil der Höhe: Erst blendet das neue Getränk ein, danach darunter das alte aus (Masken in page.css)
+const ROOM = 1.3; // so viel höher als der Becher ist der Ausschnitt, damit er auch schräg alles bedeckt (Breite in page.css)
+
+/**
+ * Zwei Ausschnitte mit gemeinsamer Kante: oben das alte Getränk, unten das neue. Zum Wechseln wandert die Kante nach oben, die Bilder darin
+ * laufen genau entgegengesetzt und bleiben dadurch stehen. Das spielt der Browser allein ab, auch wenn die Seite gerade beschäftigt ist (siehe cup.ts).
+ */
+export function createMenuCup(base: string) {
+  const { width, height } = CUP_SIZE;
+  const above = el("div", "above", el("div"));
+  const below = el("div", "below", el("div"));
+  const element = el("div", "pour", above, below);
   const files = new Map<string, Promise<HTMLCanvasElement>>();
+  const cups = new Map<string, HTMLCanvasElement>();
   let wanted = "";
-  let now: HTMLCanvasElement | null = null;
-  let t = 1;
-  let changed = false;
+  let shown = "";
+  let running = false;
 
   function load(name: string): Promise<HTMLCanvasElement> {
     let f = files.get(name);
     if (!f) {
       f = fetchImage(`${base}seite/becher/${name}.webp`).then((file) => unpack(file)).then((image) => {
-        const cut = layer(); // als Leinwand bleibt der Becher auf der Grafikkarte
-        cut.drawImage(image, image.width * CUT.x, image.height * CUT.y, image.width * CUT.w, image.height * CUT.h, 0, 0, width, height);
+        const cut = Object.assign(el("canvas"), CUP_SIZE);
+        cut.getContext("2d")!.drawImage(image, image.width * CUT.x, image.height * CUT.y, image.width * CUT.w, image.height * CUT.h, 0, 0, width, height);
         image.close();
-        return cut.canvas;
+        cups.set(name, cut);
+        return cut;
       });
       f.catch(() => files.delete(name)); // beim nächsten Antippen neu versuchen
       files.set(name, f);
@@ -45,61 +53,50 @@ export function createMenuCup(canvas: HTMLCanvasElement, base: string) {
     return f;
   }
 
-  /** Behält von einem Bild nur den Teil unter (oder über) der steigenden Kante. */
-  function keep(edge: number, tilt: number, under: boolean): void {
-    const soft = height * 0.035;
-    const g = part.createLinearGradient(width / 2 - tilt * soft, edge - soft, width / 2 + tilt * soft, edge + soft);
-    g.addColorStop(0, `rgb(0 0 0 / ${under ? 0 : 1})`);
-    g.addColorStop(1, `rgb(0 0 0 / ${under ? 1 : 0})`);
-    part.globalCompositeOperation = "destination-in";
-    part.fillStyle = g;
-    part.fillRect(0, 0, width, height);
-    part.globalCompositeOperation = "source-over";
-  }
+  /** Lage der Kante, e als Anteil der Höhe von oben, und wie schräg sie steht. Innen läuft alles umgekehrt. */
+  const outer = (e: number, turn: number) => `translateY(${((e / ROOM) * 100).toFixed(3)}%) rotate(${turn.toFixed(4)}rad)`;
+  const inner = (e: number, turn: number) => `rotate(${(-turn).toFixed(4)}rad) translateY(${(-e * 100).toFixed(3)}%)`;
+  const at = (t: number) => ({ e: 1.04 - 1.12 * smoothstep(0, 1, t), turn: -0.7 * Math.atan(1.8 * Math.sin(t * 9) * (1 - t)) }); // schwappt beim Steigen
 
-  function paint(): void {
-    pen.globalCompositeOperation = "source-over";
-    pen.clearRect(0, 0, width, height);
-    if (!now) return;
-    if (t >= 1) return pen.drawImage(now, 0, 0);
-    const edge = height * (1.04 - 1.08 * smoothstep(0, 1, t));
-    const tilt = 1.8 * Math.sin(t * 9) * (1 - t); // schwappt beim Steigen
-    for (const under of [false, true]) {
-      part.clearRect(0, 0, width, height);
-      part.drawImage(under ? now : before.canvas, 0, 0);
-      keep(edge, tilt, under);
-      pen.globalCompositeOperation = "lighter"; // beide Teile ergeben zusammen wieder genau einen Becher
-      pen.drawImage(part.canvas, 0, 0);
+  function next(): void {
+    const fresh = cups.get(wanted);
+    if (running || !fresh || wanted === shown) return;
+    const old = cups.get(shown);
+    above.firstElementChild!.replaceChildren(...(old ? [old] : []));
+    below.firstElementChild!.replaceChildren(fresh);
+    shown = wanted;
+    if (!old || quiet) return;
+    running = true;
+    const frames = Math.round(SECONDS * 60);
+    const steps = Array.from({ length: frames + 1 }, (_, i) => at(i / frames));
+    const timing = { duration: SECONDS * 1000 };
+    const lower = steps.map(({ e, turn }) => [e - SOFT / 2, turn] as const); // hier beginnt das neue weich
+    const upper = steps.map(({ e, turn }) => [e + SOFT / 2, turn] as const); // bis hier reicht das alte darunter
+    for (const [box, way] of [[above, upper], [below, lower]] as const) {
+      box.animate(way.map(([e, turn]) => ({ transform: outer(e, turn) })), timing);
+      box.firstElementChild!.animate(way.map(([e, turn]) => ({ transform: inner(e, turn) })), timing).onfinish = box === below ? () => {
+        running = false;
+        above.firstElementChild!.replaceChildren();
+        next(); // inzwischen ein anderes gewählt
+      } : null;
     }
   }
+  let quiet = false;
 
   onGraphicsBack.add(() => {
     files.clear();
-    const name = wanted;
-    wanted = "";
-    now = null;
-    if (name) cup.show(name);
+    cups.clear();
+    shown = "";
+    if (wanted) load(wanted).then(next, () => {});
   });
-  const cup = {
+  return {
+    element,
     prepare: (names: readonly string[]) => names.forEach((n) => void load(n).catch(() => {})),
-    show(name: string): void {
-      if (name === wanted) return;
+    /** still: ohne Bewegung wechseln. */
+    show(name: string, still: boolean): void {
+      quiet = still;
       wanted = name;
-      load(name).then((image) => {
-        if (name !== wanted) return; // inzwischen ein anderes gewählt
-        before.clearRect(0, 0, width, height);
-        before.drawImage(canvas, 0, 0);
-        t = now ? 0 : 1;
-        now = image;
-        changed = true;
-      }, () => { if (name === wanted) wanted = ""; });
-    },
-    update(dt: number, still: boolean): void {
-      if (t >= 1 && !changed) return;
-      changed = false;
-      t = still ? 1 : Math.min(t + dt / SECONDS, 1);
-      paint();
+      load(name).then(next, () => {});
     },
   };
-  return cup;
 }

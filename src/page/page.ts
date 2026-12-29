@@ -117,11 +117,10 @@ export function createPage(host: Host) {
   onLanguage(describe);
 
   // ---- Speisekarte mit dem Becher ----
-  const menuCanvas = el("canvas");
-  menuCanvas.setAttribute("aria-hidden", "true");
-  const menuCup = createMenuCup(menuCanvas, base);
+  const menuCup = createMenuCup(base);
+  menuCup.element.setAttribute("aria-hidden", "true");
   const tags = el("ul", "tags");
-  const orb = el("div", "orb", el("div", "mug", menuCanvas, tags));
+  const orb = el("div", "orb", el("div", "mug", menuCup.element, tags));
   const rows: { item: MenuItem; row: HTMLButtonElement }[] = [];
   const groups = MENU.map((g) => el("div", "group", say(el("h3"), () => t().groups[g.id]), el("ul", "", ...g.items.map((item) => {
     const row = button("", () => serve(item), say(el("span", "name"), () => t().items[item.id][0]), say(el("span", "price"), () => euros(language(), item.price)),
@@ -143,7 +142,7 @@ export function createPage(host: Host) {
       if (r.item === item) r.row.setAttribute("aria-current", "true");
       else r.row.removeAttribute("aria-current");
     });
-    menuCup.show(item.cup);
+    menuCup.show(item.cup, still());
     tagIt();
   }
   /** Schreibt an, was im Becher ist. */
@@ -571,7 +570,6 @@ export function createPage(host: Host) {
       step.classList.toggle("on", f > 3);
     }
     if (near(menu)) {
-      menuCup.update(tickTime, still());
       if (narrow.matches && rows.length) { // am Handy wählt das Scrollen: die Zeile knapp unter dem Becher
         const { top } = at(menu);
         const line = Math.max(top + orbAt.top, orbAt.stick) + orbAt.height + 70;
