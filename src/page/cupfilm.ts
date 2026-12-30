@@ -17,7 +17,7 @@ export const TAKES: Record<DrinkId, readonly [string, string, string, string]> =
   sesam: ["eis", "sesammilch", "sesam", "sesam-zu"],
 };
 /** Zu diesen Schritten gibt es einen Film (public/seite/film), zu den übrigen nur das Foto vom Ende. */
-export const FILMS: ReadonlySet<string> = new Set(["eis", "milch", "matcha", "matcha-zu"]);
+export const FILMS: ReadonlySet<string> = new Set(["eis", "milch", "matcha", "matcha-zu", "latte", "latte-zu", "sesam", "sesam-zu"]);
 const EMPTY = "leer";
 /** So viele Schritte liegen höchstens zwischen Finger und Film, dann läuft er etwas schneller. */
 const HURRY = 1.5;
