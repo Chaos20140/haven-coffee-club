@@ -52,6 +52,7 @@ type Host = {
 type Scene = { box: HTMLElement; text?: boolean; ground: () => readonly number[]; blobs: (i: number, t: number) => Blob; stiff: number };
 const NONE: Blob = { x: 0, y: 0, r: 0, tone: 0.5 };
 const hex = (c: string): number[] => [1, 3, 5].map((i) => Number.parseInt(c.slice(i, i + 2), 16));
+const DARK = hex("#2a120a"); // der Kaffee der Fußzeile, wie --espresso in page.css
 
 export function createPage(host: Host) {
   const { base, root } = host;
@@ -467,7 +468,7 @@ export function createPage(host: Host) {
     const f = at(foot);
     // Am Ende der Seite schaut am iPhone unter der Leiste des Browsers hervor, was dahinter liegt. Dort soll es dunkel weitergehen.
     lava.classList.toggle("done", f.bottom < height + 8 && f.top < -140);
-    if (f.top < 0) colour("var(--espresso)");
+    if (f.top < -140) colour("var(--espresso)");
     if (f.top < -140 || (v.top <= 0 && v.bottom >= height && target().open >= 1)) {
       settled = false;
       return;
@@ -540,7 +541,8 @@ export function createPage(host: Host) {
       time: clockwork, pool: Infinity, back,
       text: { index: Number(sloganNear), x: words.x, y: words.y, alpha: sloganNear ? sloganShown : helloShown }, lens: Math.min(26, unit() * 0.026),
     });
-    if (f.top >= 0) colour(`rgb(${back.map(Math.round).join(" ")})`);
+    const under = 1 - smoothstep(40, 100, f.top); // so weit liegt der Kaffeesee schon unter der Kopfleiste
+    colour(`rgb(${back.map((c, i) => Math.round(mix(c, DARK[i]!, under))).join(" ")})`);
     if (!scenes[main]!.text) watchPace(dt);
   }
 
@@ -613,6 +615,7 @@ export function createPage(host: Host) {
       const shown = still() || !fluid ? 1 : open;
       map.style.visibility = shown > 0 ? "visible" : "hidden";
       if (shown > 0) {
+        if (phone) map.style.opacity = Math.min(shown / 0.12, 1).toFixed(3); // die Karte erscheint in der Kugel, statt auf einmal da zu sein
         map.style.clipPath = shown >= 1 ? "none" : `circle(${ring.toFixed(1)}px at ${x.toFixed(1)}px ${y.toFixed(1)}px)`;
         sheet.style.scale = mix(1.7, 1.04, shown).toFixed(4);
       }
