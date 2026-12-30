@@ -131,7 +131,7 @@ export function createPage(host: Host) {
   const menuCup = phone ? createMenuCup(`${base}seite/foto/`, PHOTO) : createMenuCup(`${base}seite/becher/`);
   menuCup.element.setAttribute("aria-hidden", "true");
   const tags = el("ul", "tags");
-  const orb = el("div", "orb", el("div", "mug", menuCup.element, tags));
+  const orb = el("div", "orb", el("i", "haze"), el("div", "mug", menuCup.element, tags));
   const rows: { item: MenuItem; row: HTMLButtonElement }[] = [];
   const groups = MENU.map((g) => el("div", "group", say(el("h3"), () => t().groups[g.id]), el("ul", "", ...g.items.map((item) => {
     const row = button("", () => { tappedAt = scrollY; serve(item); }, say(el("span", "name"), () => t().items[item.id][0]), say(el("span", "price"), () => euros(language(), item.price)),
@@ -441,8 +441,11 @@ export function createPage(host: Host) {
     lake?.setQuality(share);
   };
   /** Farbe unter Kopfleiste und Becher. Nur dort setzen, wo sie gebraucht wird, und nur wenn sie sich ändert: Sonst rechnet der Browser die ganze Seite neu. */
+  // Als eigene Teile und nicht als Variable für ::before: Dort zeichnet Safari den Verlauf in der alten Farbe weiter.
+  host.bar.prepend(el("i", "haze"));
+  const hazes = [host.bar, orb].map((e) => e.querySelector<HTMLElement>(".haze")!);
   const colour = (next: string) => {
-    if (next !== tint) for (const e of [host.bar, orb]) e.style.setProperty("--ground", tint = next);
+    if (next !== tint) for (const e of hazes) e.style.backgroundColor = tint = next;
   };
   function watchPace(dt: number): void {
     if (!fluid || pace.tries > 3) return;
