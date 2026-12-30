@@ -16,6 +16,8 @@ export const TAKES: Record<DrinkId, readonly [string, string, string, string]> =
   latte: ["eis", "milch", "latte", "latte-zu"],
   sesam: ["eis", "sesammilch", "sesam", "sesam-zu"],
 };
+/** Zu diesen Schritten gibt es einen Film (public/seite/film), zu den übrigen nur das Foto vom Ende. */
+export const FILMS: ReadonlySet<string> = new Set(["eis", "milch", "matcha", "matcha-zu"]);
 const EMPTY = "leer";
 /** So viele Schritte liegen höchstens zwischen Finger und Film, dann läuft er etwas schneller. */
 const HURRY = 1.5;
@@ -28,7 +30,7 @@ export const nextStep = (shown: number, goal: number): number => (goal > shown ?
 /** Ein Film wird erst ganz geladen und dann aus dem Speicher abgespielt. So kann er mitten im Eingießen nicht aufs Netz warten. */
 type Clip = { video: HTMLVideoElement; ready: Promise<void> };
 
-export function createCupFilm(base: string, films: ReadonlySet<string>) {
+export function createCupFilm(base: string) {
   const element = el("div", "take");
   const stills = new Map<string, HTMLImageElement>();
   const clips = new Map<string, Clip>();
@@ -58,7 +60,7 @@ export function createCupFilm(base: string, films: ReadonlySet<string>) {
     return i;
   }
   function clip(name: string): Clip | null {
-    if (!films.has(name)) return null;
+    if (!FILMS.has(name)) return null;
     let c = clips.get(name);
     if (!c) {
       const video = el("video");

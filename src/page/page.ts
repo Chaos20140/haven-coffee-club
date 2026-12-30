@@ -20,8 +20,6 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 
 /** Papier hinter dem fotografierten Becher. Rundherum geht es in derselben Farbe weiter. */
 const PAPER = "#f5dab1";
-/** Zu diesen Schritten gibt es einen Film (public/seite/film), zu den übrigen nur das Foto vom Ende. */
-const FILMS: ReadonlySet<string> = new Set(["eis", "milch", "matcha", "matcha-zu"]);
 
 /** So viele Bildschirmhöhen dauert der Weg durch den Spiegel. */
 export const THROUGH = 1.25;
@@ -79,7 +77,7 @@ export function createPage(host: Host) {
   // ---- Der Becher füllt sich ----
   let drink: DrinkId = host.drink;
   const step = el("div", "step", el("strong"), el("span"));
-  const film = phone ? createCupFilm(base, FILMS) : null;
+  const film = phone ? createCupFilm(base) : null;
   const cup = film ? null : createCup(base, step);
   const cupBox = (film ?? cup)!.element;
   cupBox.setAttribute("role", "img");
