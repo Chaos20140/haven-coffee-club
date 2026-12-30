@@ -9,13 +9,19 @@ import { language, onLanguage, say } from "../language";
 import { smoothstep } from "../timeline";
 import { euros, HOURS, MAPS, MENU, OPENED, PAGE, parisNow, POUR, weekOf, type MenuItem } from "./content";
 import { createCup } from "./cup";
+import { createCupFilm } from "./cupfilm";
 import { stepAt } from "./cupscript";
 import { LINKS, type PageId } from "./header";
 import { BLOBS, createLava, type Blob } from "./lava";
-import { createMenuCup, onCup } from "./menucup";
+import { createMenuCup, onCup, onPhoto, PHOTO } from "./menucup";
 
 const clamp = (v: number, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
+
+/** Papier hinter dem fotografierten Becher. Rundherum geht es in derselben Farbe weiter. */
+const PAPER = "#f5dab1";
+/** Zu diesen Schritten gibt es einen Film (public/seite/film), zu den übrigen nur das Foto vom Ende. */
+const FILMS: ReadonlySet<string> = new Set(["eis", "milch", "matcha", "matcha-zu"]);
 
 /** So viele Bildschirmhöhen dauert der Weg durch den Spiegel. */
 export const THROUGH = 1.25;
@@ -54,6 +60,8 @@ export function createPage(host: Host) {
   const t = () => PAGE[language()];
   const still = () => host.calm.matches;
   const narrow = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 620px) and (min-height: 421px)"); // wie in page.css
+  const phone = narrow.matches; // Am Handy ist der Becher ein Film in Fotoqualität, bildschirmbreit. Entschieden wird das einmal beim Laden.
+  root.classList.toggle("phone", phone);
   let width = 1;
   let height = 1;
 
@@ -71,8 +79,10 @@ export function createPage(host: Host) {
   // ---- Der Becher füllt sich ----
   let drink: DrinkId = host.drink;
   const step = el("div", "step", el("strong"), el("span"));
-  const cup = createCup(base, step);
-  cup.element.setAttribute("role", "img");
+  const film = phone ? createCupFilm(base, FILMS) : null;
+  const cup = film ? null : createCup(base, step);
+  const cupBox = (film ?? cup)!.element;
+  cupBox.setAttribute("role", "img");
   const taste = el("p", "flavor");
   const choices = DRINKS.map((d) => {
     const b = button("", () => pick(d.id), POUR[d.id].short);
@@ -90,13 +100,15 @@ export function createPage(host: Host) {
     pick(DRINKS[next]!.id);
     choices[next]!.focus();
   });
-  const glass = el("div", "glass", cup.element, step);
-  const pour = el("section", "", el("div", "hold", el("div", "ask", say(el("h2"), () => t().ask), choice, taste), glass));
+  const ask = say(el("h2"), () => t().ask);
+  const pour = el("section", "", film
+    ? el("div", "hold", el("div", "glass", cupBox), ask, el("div", "told", step, choice)) // die Auswahl liegt unten, in Reichweite des Daumens
+    : el("div", "hold", el("div", "ask", ask, choice, taste), el("div", "glass", cupBox, step)));
   pour.id = "becher";
   let shownStep = "";
 
   function pick(id: DrinkId): void {
-    cup.pick(id, still());
+    (film ?? cup)!.pick(id, still());
     drink = id;
     describe();
     choices.forEach((b) => {
@@ -110,20 +122,20 @@ export function createPage(host: Host) {
     const d = DRINKS.find((x) => x.id === drink)!;
     const text = d.text[language()];
     taste.replaceChildren(text.taste, el("br"), `${text.ingredients}. ${contains(language(), d.contains)}`);
-    cup.element.setAttribute("aria-label", t().filling(d.name));
+    cupBox.setAttribute("aria-label", t().filling(d.name));
     choice.setAttribute("aria-label", t().drink);
     shownStep = "";
   }
   onLanguage(describe);
 
   // ---- Speisekarte mit dem Becher ----
-  const menuCup = createMenuCup(base);
+  const menuCup = phone ? createMenuCup(`${base}seite/foto/`, PHOTO) : createMenuCup(`${base}seite/becher/`);
   menuCup.element.setAttribute("aria-hidden", "true");
   const tags = el("ul", "tags");
   const orb = el("div", "orb", el("div", "mug", menuCup.element, tags));
   const rows: { item: MenuItem; row: HTMLButtonElement }[] = [];
   const groups = MENU.map((g) => el("div", "group", say(el("h3"), () => t().groups[g.id]), el("ul", "", ...g.items.map((item) => {
-    const row = button("", () => serve(item), say(el("span", "name"), () => t().items[item.id][0]), say(el("span", "price"), () => euros(language(), item.price)),
+    const row = button("", () => { tappedAt = scrollY; serve(item); }, say(el("span", "name"), () => t().items[item.id][0]), say(el("span", "price"), () => euros(language(), item.price)),
       say(el("span", "what"), () => `${t().items[item.id][1]}. ${contains(language(), item.contains)}`.trim()));
     row.addEventListener("pointerenter", (e) => { if (e.pointerType === "mouse") serve(item); });
     row.addEventListener("focus", () => { if (row.matches(":focus-visible")) serve(item); });
@@ -134,6 +146,7 @@ export function createPage(host: Host) {
     el("div", "cols", el("div", "list", ...groups, say(el("p", "note"), () => t().menuNote)), orb));
   menu.id = "karte";
   let served: MenuItem | null = null;
+  let tappedAt = NaN; // Was angetippt wurde, bleibt stehen, bis wieder ein Stück gescrollt ist. Sonst wechselt die Zeile neben dem Becher es sofort zurück.
 
   function serve(item: MenuItem): void {
     if (item === served) return;
@@ -142,14 +155,15 @@ export function createPage(host: Host) {
       if (r.item === item) r.row.setAttribute("aria-current", "true");
       else r.row.removeAttribute("aria-current");
     });
-    menuCup.show(item.cup, still());
+    menuCup.show(pictureOf(item), still());
     tagIt();
   }
+  const pictureOf = (item: MenuItem) => (phone ? item.id : item.cup);
   /** Schreibt an, was im Becher ist. */
   function tagIt(): void {
     tags.replaceChildren(...(served?.layers ?? []).map(([part, level]) => {
       const li = el("li", "", t().parts[part]);
-      const { side, up } = onCup(level);
+      const { side, up } = phone ? onPhoto(level) : onCup(level);
       li.style.setProperty("--up", up.toFixed(3));
       li.style.setProperty("--side", side.toFixed(3));
       return li;
@@ -168,7 +182,11 @@ export function createPage(host: Host) {
   const clock = el("p", "clock");
   const days = el("dl");
   const google = say(button("pill light", loadGoogle), () => t().loadMap);
-  const card = el("div", "card", el("h3", "", "Haven Coffee Club"), say(el("p"), () => t().where), clock, days,
+  const week = say(button("text week", () => {
+    days.classList.add("all");
+    week.remove();
+  }), () => t().allHours);
+  const card = el("div", "card", el("h3", "", "Haven Coffee Club"), say(el("p"), () => t().where), clock, days, ...(phone ? [week] : []),
     el("div", "actions", say(outside("pill", MAPS), () => t().route), google), say(el("p", "note"), () => t().visitNote));
   const visit = el("section", "", el("div", "hold", slogan, map, card));
   visit.id = "besuch";
@@ -300,7 +318,7 @@ export function createPage(host: Host) {
       const r = box.getBoundingClientRect();
       places.set(box, { top: r.top + y, height: r.height });
     }
-    for (const [part, section] of [[hello, start], [cup.element, pour], [slogan, visit]] as const) {
+    for (const [part, section] of [[hello, start], [cupBox, pour], [slogan, visit]] as const) {
       const holder = section.firstElementChild as HTMLElement;
       const h = holder.getBoundingClientRect();
       const r = part.getBoundingClientRect();
@@ -360,9 +378,10 @@ export function createPage(host: Host) {
   const scenes: Scene[] = [
     { box: start, ground: () => hex("#fff7e8"), stiff: 0, blobs: lamp },
     {
-      box: pour, ground: () => hex(POUR[drink].ground), stiff: 0.35,
+      box: pour, ground: () => hex(film ? PAPER : POUR[drink].ground), stiff: 0.35,
       blobs(i, t) {
-        const g = partAt(cup.element);
+        if (film) return { ...lamp(i, t), r: 0 }; // am Handy füllt das Foto den Bildschirm
+        const g = partAt(cupBox);
         if (i === 0) return { x: g.x + g.w / 2, y: g.y + g.h * 0.56 + 10 * Math.sin(t * 0.7), r: Math.min(g.h * 0.41, width * 0.42) * (1 - smoothstep(0, 0.42, left(pour))), tone: POUR[drink].ball };
         if (i > 3) return { ...lamp(i, t), r: 0 };
         // Drei kleine lösen sich links und oben aus der großen und sinken wieder hinein. Rechts steht der Text.
@@ -374,7 +393,7 @@ export function createPage(host: Host) {
         return { x: g.x + g.w / 2 + Math.cos(a) * far, y: narrow.matches ? Math.max(y, g.y + r + 6) : y, r, tone: [0, 0.5, 0.72, 0.62][i]! }; // hochkant steht über dem Becher Text
       },
     },
-    { box: menu, text: true, ground: () => hex("#fbeace"), stiff: 0.6, blobs: edge },
+    { box: menu, text: true, ground: () => hex(phone ? PAPER : "#fbeace"), stiff: 0.6, blobs: edge },
     {
       box: visit, ground: () => hex("#f6ddb5"), stiff: 0.7,
       blobs(i, t) {
@@ -516,7 +535,7 @@ export function createPage(host: Host) {
     }
     settled = true;
     const sloganNear = v.top < height && !still();
-    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * (1 - smoothstep(0, 0.34, left(start)));
+    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * (1 - smoothstep(0, phone ? 0.07 : 0.34, left(start)));
     const sloganShown = smoothstep(0.62, 0.95, come(visit)) * (1 - smoothstep(0.62, 0.72, visitAt));
     const words = partAt(sloganNear ? slogan : hello);
     fluid.draw(blobs, {
@@ -558,19 +577,23 @@ export function createPage(host: Host) {
   function sections(): void {
     if (near(pour)) {
       const { top, height: long } = at(pour);
-      cup.update(-top / Math.max(1, long - height), tickTime, still());
-      const f = cup.at;
-      const n = stepAt(Math.round(f));
+      const way = -top / Math.max(1, long - height);
+      film?.update(way, still());
+      cup?.update(way, tickTime, still());
+      const n = film ? Math.max(film.shown - 1, 0) : stepAt(Math.round(cup!.at));
       if (shownStep !== drink + n) {
         shownStep = drink + n;
         const [title, text] = t().steps[POUR[drink].steps[n]!];
+        const d = DRINKS.find((x) => x.id === drink)!;
         step.firstElementChild!.textContent = title;
-        step.lastElementChild!.textContent = text;
+        step.lastElementChild!.textContent = film && n === 3 ? `${d.text[language()].taste} ${contains(language(), d.contains)}` : text;
+        if (film && !still()) step.animate({ opacity: [0, 1] }, { duration: 500, easing: "ease-out" });
       }
-      step.classList.toggle("on", f > 3);
+      step.classList.toggle("on", film ? film.shown > 0 : cup!.at > 3);
     }
     if (near(menu)) {
       if (narrow.matches && rows.length) { // am Handy wählt das Scrollen: die Zeile knapp unter dem Becher
+        if (Math.abs(scrollY - tappedAt) >= 60) tappedAt = NaN;
         const { top } = at(menu);
         const line = Math.max(top + orbAt.top, orbAt.stick) + orbAt.height + 70;
         let best = 0;
@@ -582,7 +605,7 @@ export function createPage(host: Host) {
         // Erst wechseln, wenn die Zeile einen Moment stehen bleibt. Beim schnellen Wischen huschen sonst alle neun Getränke durch.
         passing = best === row ? passing + tickTime : 0;
         row = best;
-        if (gap < 200 && (passing > 0.09 || still())) serve(rows[best]!.item);
+        if (Number.isNaN(tappedAt) && gap < 200 && (passing > 0.09 || still())) serve(rows[best]!.item);
       }
     }
     visitAt = glide(visitAt, progress(visit), 0.4);
@@ -657,8 +680,8 @@ export function createPage(host: Host) {
     prepare(): void {
       if (prepared) return;
       prepared = true;
-      menuCup.prepare(rows.map((r) => r.item.cup));
-      cup.prepare();
+      menuCup.prepare(rows.map((r) => pictureOf(r.item)));
+      (film ?? cup)!.prepare();
     },
     /** Merkt sich, welcher Abschnitt oben steht, und stellt ihn nach dem Drehen des Geräts wieder her. */
     anchor(): (() => void) | null {

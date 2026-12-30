@@ -87,7 +87,7 @@ type PageTexts = {
   groups: Record<GroupId, string>; items: Record<ItemId, [name: string, what: string]>; parts: Record<PartId, string>;
   plan: string; credit: string; where: string; route: string; loadMap: string; mapTitle: string; visitNote: string;
   days: [...Five, string, string]; hours: (from: number, until: number) => string; fromTo: (first: string, last: string) => string;
-  time: (hour: number, minute: number) => string; now: (time: string) => string; soon: string; openUntil: (hour: number) => string; closed: string;
+  allHours: string; time: (hour: number, minute: number) => string; now: (time: string) => string; soon: string; openUntil: (hour: number) => string; closed: string;
   howWas: string; noRating: string; rating: Five; star: (n: number, text: string) => string; afterRating: string;
   voices: Three; guest: (n: number) => string; example: string;
   bye: string; address: string; opening: string; hoursFollow: string; maps: string; site: string; contact: string; mail: string;
@@ -120,7 +120,7 @@ export const PAGE: Record<Language, PageTexts> = {
     plan: "Plan de Paris avec la Seine", credit: "© Contributeurs OpenStreetMap", where: "Paris. L’adresse exacte arrive bientôt, le point sur le plan est un exemple.",
     route: "Itinéraire", loadMap: "Charger Google Maps", mapTitle: "Carte Google", visitNote: "Horaires donnés à titre d’exemple. Google n’apprend votre visite que si vous chargez la carte.",
     days: ["Lundi", "Mardi", "Mercredi", "Jeudi", "Vendredi", "Samedi", "Dimanche"], hours: (a, b) => `${a}\u00a0h à ${b}\u00a0h`, fromTo: (a, b) => `Du ${a.toLowerCase()} au ${b.toLowerCase()}`,
-    time: (h, m) => `${h}\u00a0h\u00a0${two(m)}`, now: (t) => `À Paris, il est ${t}`, soon: ". Ouverture prochainement.", openUntil: (h) => `, ouvert jusqu’à ${h}\u00a0h.`, closed: ", fermé pour le moment.",
+    allHours: "Voir tous les horaires", time: (h, m) => `${h}\u00a0h\u00a0${two(m)}`, now: (t) => `À Paris, il est ${t}`, soon: ". Ouverture prochainement.", openUntil: (h) => `, ouvert jusqu’à ${h}\u00a0h.`, closed: ", fermé pour le moment.",
     howWas: "Alors, ce café\u00a0?", noRating: "Aucun avis pour l’instant. Nous n’avons pas encore ouvert.", rating: ["Pas mon jour", "Moyen", "Bien", "Très bien", "Mon nouveau QG"],
     star: (n, text) => `${n} sur 5\u00a0: ${text}`, afterRating: "Après l’ouverture, un clic ici vous mènera directement sur Google.",
     voices: [
@@ -163,7 +163,7 @@ export const PAGE: Record<Language, PageTexts> = {
     plan: "Map of Paris with the Seine", credit: "© OpenStreetMap contributors", where: "Paris. The exact address is coming soon, the pin on the map is an example.",
     route: "Get directions", loadMap: "Load Google Maps", mapTitle: "Google map", visitNote: "Opening hours are examples. Google only learns about you once you load the map.",
     days: ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"], hours: (a, b) => `${pm(a)} to ${pm(b)}`, fromTo: (a, b) => `${a} to ${b}`,
-    time: (h, m) => `${h % 12 || 12}:${two(m)} ${h < 12 ? "am" : "pm"}`, now: (t) => `It’s ${t} in Paris`, soon: ". We’re opening soon.", openUntil: (h) => `, and we’re open until ${pm(h)}.`, closed: ", and we’re closed right now.",
+    allHours: "See all opening hours", time: (h, m) => `${h % 12 || 12}:${two(m)} ${h < 12 ? "am" : "pm"}`, now: (t) => `It’s ${t} in Paris`, soon: ". We’re opening soon.", openUntil: (h) => `, and we’re open until ${pm(h)}.`, closed: ", and we’re closed right now.",
     howWas: "How was your coffee?", noRating: "No rating yet. We haven’t even opened.", rating: ["Not my day", "Okay", "Good", "Very good", "My new go-to café"],
     star: (n, text) => `${n} out of 5: ${text}`, afterRating: "Once we’re open, this tap takes you straight to Google.",
     voices: [
@@ -206,7 +206,7 @@ export const PAGE: Record<Language, PageTexts> = {
     plan: "Stadtplan von Paris mit der Seine", credit: "© OpenStreetMap-Mitwirkende", where: "Paris. Die genaue Adresse folgt, der Punkt auf der Karte ist ein Beispiel.",
     route: "Route planen", loadMap: "Google-Karte laden", mapTitle: "Google-Karte", visitNote: "Öffnungszeiten sind Beispiele. Google erfährt erst von dir, wenn du die Karte lädst.",
     days: ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"], hours: (a, b) => `${a} bis ${b} Uhr`, fromTo: (a, b) => `${a} bis ${b}`,
-    time: (h, m) => `${two(h)}:${two(m)} Uhr`, now: (t) => `In Paris ist es ${t}`, soon: ". Wir eröffnen bald.", openUntil: (h) => `, offen bis ${h} Uhr.`, closed: ", gerade geschlossen.",
+    allHours: "Alle Zeiten zeigen", time: (h, m) => `${two(h)}:${two(m)} Uhr`, now: (t) => `In Paris ist es ${t}`, soon: ". Wir eröffnen bald.", openUntil: (h) => `, offen bis ${h} Uhr.`, closed: ", gerade geschlossen.",
     howWas: "Wie war dein Kaffee?", noRating: "Noch keine Bewertung. Wir öffnen ja erst.", rating: ["Nicht mein Tag", "Geht so", "Gut", "Sehr gut", "Mein neues Stammcafé"],
     star: (n, text) => `${n} von 5: ${text}`, afterRating: "Nach der Eröffnung bringt dich dieser Tipp direkt zu Google.",
     voices: [

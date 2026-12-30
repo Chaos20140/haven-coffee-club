@@ -7,9 +7,13 @@ import { onGraphicsBack } from "../shader";
 import { smoothstep } from "../timeline";
 import { fetchImage, unpack } from "../unpack";
 
-/** Ausschnitt des Bildes, der gezeigt wird: links, oben, Breite, Höhe als Anteil. */
+/** Ausschnitt des Bildes, der gezeigt wird: links, oben, Breite, Höhe als Anteil. Dazu die Größe in Bildpunkten. */
+type View = { x: number; y: number; w: number; h: number; width: number; height: number };
 const CUT = { x: 0.05, y: 0.3, w: 0.9, h: 0.7 };
 export const CUP_SIZE = { width: Math.round(600 * CUT.w), height: Math.round(844 * CUT.h) };
+const CUTOUT: View = { ...CUT, ...CUP_SIZE };
+/** Die Fotos für das Handy (blender/ideen/becher_film.py, „karte“) werden ganz gezeigt. */
+export const PHOTO: View = { x: 0, y: 0, w: 1, h: 1, width: 1080, height: 900 };
 const SECONDS = 0.85;
 
 /** Wo eine Füllhöhe (0 Boden, 1 Oberkante) am rechten Rand des Bechers liegt, als Anteil des Ausschnitts von links und von unten. */
@@ -19,6 +23,11 @@ export function onCup(level: number): { side: number; up: number } {
   return { side: (0.5 + half - CUT.x) / CUT.w, up: 1 - (y - CUT.y) / CUT.h };
 }
 
+/** Dasselbe für die Fotos. */
+export function onPhoto(level: number): { side: number; up: number } {
+  return { side: 0.622 + 0.056 * Math.min(level, 1), up: 0.165 + 0.565 * level };
+}
+
 const SOFT = 0.11; // so breit ist die weiche Kante, als Anteil der Höhe: Erst blendet das neue Getränk ein, danach darunter das alte aus (Masken in page.css)
 const ROOM = 1.3; // so viel höher als der Becher ist der Ausschnitt, damit er auch schräg alles bedeckt (Breite in page.css)
 
@@ -26,8 +35,8 @@ const ROOM = 1.3; // so viel höher als der Becher ist der Ausschnitt, damit er 
  * Zwei Ausschnitte mit gemeinsamer Kante: oben das alte Getränk, unten das neue. Zum Wechseln wandert die Kante nach oben, die Bilder darin
  * laufen genau entgegengesetzt und bleiben dadurch stehen. Das spielt der Browser allein ab, auch wenn die Seite gerade beschäftigt ist (siehe cup.ts).
  */
-export function createMenuCup(base: string) {
-  const { width, height } = CUP_SIZE;
+export function createMenuCup(folder: string, view = CUTOUT) {
+  const { width, height } = view;
   const above = el("div", "above", el("div"));
   const below = el("div", "below", el("div"));
   const element = el("div", "pour", above, below);
@@ -40,9 +49,9 @@ export function createMenuCup(base: string) {
   function load(name: string): Promise<HTMLCanvasElement> {
     let f = files.get(name);
     if (!f) {
-      f = fetchImage(`${base}seite/becher/${name}.webp`).then((file) => unpack(file)).then((image) => {
-        const cut = Object.assign(el("canvas"), CUP_SIZE);
-        cut.getContext("2d")!.drawImage(image, image.width * CUT.x, image.height * CUT.y, image.width * CUT.w, image.height * CUT.h, 0, 0, width, height);
+      f = fetchImage(`${folder}${name}.webp`).then((file) => unpack(file)).then((image) => {
+        const cut = Object.assign(el("canvas"), { width, height });
+        cut.getContext("2d")!.drawImage(image, image.width * view.x, image.height * view.y, image.width * view.w, image.height * view.h, 0, 0, width, height);
         image.close();
         cups.set(name, cut);
         return cut;

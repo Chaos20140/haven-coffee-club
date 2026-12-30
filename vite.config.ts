@@ -1,7 +1,7 @@
 import { defineConfig, type Plugin } from "vite";
 
 const csp =
-  "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src https://www.google.com";
+  "default-src 'none'; script-src 'self'; worker-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' blob: data:; media-src 'self' blob:; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-src https://www.google.com";
 
 // Der Entwurf zum Anschauen liegt auf claude.ai. Dort gelten deren Regeln, und Google lässt sich nicht einbetten.
 const draft = process.env.VITE_ENTWURF === "ja";

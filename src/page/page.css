@@ -390,3 +390,52 @@ dialog dd { margin: 0; }
   #page #besuch h2 { position: static; translate: none; margin-inline: auto; }
   .map { position: relative; height: 90vh; overflow: hidden; }
 }
+
+/* ---- Handy: Der Becher ist ein Film in Fotoqualität, siehe cupfilm.ts ----
+   Film und Fotos stehen auf Papier in der Farbe des Grunds (PAPER in page.ts), die Ränder laufen darin aus. */
+.phone { --boden: calc(100lvh - 100svh); } /* so viel verdeckt die Leiste des Browsers, solange sie zu sehen ist */
+.phone #becher { height: 400vh; height: 400lvh; }
+#page.phone #becher .hold { display: block; height: 100vh; height: 100lvh; padding: 0; overflow: hidden; }
+#page.phone #becher h2 { position: absolute; inset: calc(var(--kopf) + 14px) var(--luft) auto; font-size: clamp(40px, 11.4vw, 84px); text-align: center; }
+.phone .glass { position: absolute; left: 50%; bottom: calc(var(--boden) + 148px); width: max(100vw, 53svh); height: auto; aspect-ratio: 9 / 17; translate: -50% 20.4%; } /* der Becher steht 20,4 % über dem unteren Bildrand */
+.take { position: absolute; inset: 0; -webkit-mask-image: linear-gradient(transparent, #000 16%, #000 88%, transparent); mask-image: linear-gradient(transparent, #000 16%, #000 88%, transparent); }
+.take > * { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; opacity: 0; will-change: opacity; }
+.told { position: absolute; inset: auto 12px calc(var(--boden) + 18px); display: grid; gap: 14px; justify-items: center; text-align: center; }
+.phone .step { position: static; width: auto; min-height: 50px; padding: 0; }
+.phone .step::before { content: none; }
+.phone .step strong { font-size: 25px; line-height: 1.1; }
+.phone .step span { font-size: 17px; line-height: 1.3; }
+.phone .choice { flex-wrap: nowrap; justify-content: center; gap: 6px; }
+.phone .choice button { background: rgb(255 247 232 / 82%); white-space: nowrap; }
+.phone .choice button[aria-checked="true"] { background: var(--espresso); }
+
+.phone #karte { padding-top: 40px; padding-bottom: 60px; }
+.phone .orb { top: calc(var(--kopf) - 24px); padding: 0; background: none; }
+.phone .orb::before { inset: -140px 0 0; background: linear-gradient(var(--ground) 95%, transparent); } /* darunter laufen die Zeilen durch */
+.phone .mug { width: 100vw; height: auto; aspect-ratio: 6 / 5; translate: none; -webkit-mask-image: linear-gradient(transparent, #000 10%, #000 92%, transparent); mask-image: linear-gradient(transparent, #000 10%, #000 92%, transparent); }
+.phone .tags li { right: 8px; padding-left: 26px; white-space: normal; }
+.phone .tags li::before { left: 0; width: 20px; }
+
+.phone #besuch { height: 300vh; height: 300lvh; margin-top: -12vh; margin-top: -12lvh; }
+.phone .card dl:not(.all) div:not(.today) { display: none; }
+#page .card .week { justify-self: start; min-height: 44px; margin: -10px 0; padding: 0; background: none; color: inherit; font-size: 16px; font-weight: 500; text-decoration: underline; text-decoration-color: rgb(42 18 10 / 35%); text-underline-offset: 5px; }
+
+.phone #bewertungen { padding-block: 100px 20px; }
+.phone #bewertungen .head { margin-bottom: 40px; }
+.phone .voices { display: flex; gap: 12px; margin-inline: calc(-1 * var(--luft)); padding: 0 var(--luft); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: var(--luft); scrollbar-width: none; overscroll-behavior-x: contain; }
+.phone .voices::-webkit-scrollbar { display: none; }
+.phone .voices li { flex: 0 0 min(82%, 420px); scroll-snap-align: start; }
+@media (max-width: 760px) { .phone .columns > :first-child { grid-column: auto; } .phone .columns { gap: 34px 20px; } }
+@media (prefers-reduced-motion: reduce) { .phone #becher { height: 200vh; } .phone #besuch { height: auto; margin-top: 0; } }
+/* Tablet hochkant: Der Film ist schmaler als der Bildschirm, damit die Überschrift über dem Deckel Platz hat. Seine Seiten laufen aus. */
+@media (min-width: 621px) {
+  .phone .glass { width: 58svh; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent); }
+  .phone .mug { width: min(100vw, 620px); }
+}
+/* Handy quer: Text links, Becher rechts, sonst lägen sie übereinander */
+@media (max-height: 560px) and (orientation: landscape) {
+  .phone .glass { left: 74%; bottom: calc(var(--boden) + 6svh); width: 78svh; }
+  #page.phone #becher h2 { inset: calc(var(--kopf) + 10px) 48% auto var(--luft); font-size: 44px; text-align: left; }
+  .phone .told { inset: auto 48% calc(var(--boden) + 18px) var(--luft); justify-items: start; text-align: left; }
+  .phone .choice { justify-content: flex-start; }
+}
