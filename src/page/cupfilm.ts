@@ -42,6 +42,7 @@ export function createCupFilm(base: string) {
   let run = 0; // jeder neue Schritt entwertet, was vom vorigen noch nachkommt
   let refused = false; // Filme gehen auf diesem Gerät gerade nicht
   let prepared = false;
+  let direct = false; // dieser Browser spielt nichts aus dem Speicher, nur von der Adresse
 
   const nameAt = (step: number): string => (step === 0 ? EMPTY : TAKES[drink][step - 1]!);
 
@@ -59,6 +60,14 @@ export function createCupFilm(base: string) {
     }
     return i;
   }
+  /** Manche Browser spielen nichts aus dem Speicher, dann eben von der Adresse. Gleich alle Filme, sonst wartet jeder Schritt von Neuem. */
+  function goDirect(): void {
+    direct = true;
+    for (const [name, { video }] of clips) if (video.src.startsWith("blob:")) {
+      URL.revokeObjectURL(video.src);
+      video.src = addressOf(name);
+    }
+  }
   function clip(name: string): Clip | null {
     if (!FILMS.has(name)) return null;
     let c = clips.get(name);
@@ -70,9 +79,12 @@ export function createCupFilm(base: string) {
       video.disableRemotePlayback = true;
       video.tabIndex = -1;
       element.append(video);
+      // Zeigt sich schon beim Vorbereiten, nicht erst, wenn der Film laufen soll
+      video.addEventListener("error", () => { if (video.src.startsWith("blob:") && video.paused) goDirect(); });
       const ready = fetch(addressOf(name)).then(async (answer) => {
         if (!answer.ok) throw new Error(String(answer.status));
-        video.src = URL.createObjectURL(await answer.blob());
+        const film = await answer.blob(); // liegt danach auf jeden Fall im Zwischenspeicher des Browsers
+        video.src = direct ? addressOf(name) : URL.createObjectURL(film);
       });
       ready.catch(() => { // beim nächsten Mal neu versuchen
         clips.delete(name);
@@ -142,8 +154,7 @@ export function createCupFilm(base: string) {
     try {
       await video.play().catch((error: DOMException) => {
         if (error.name !== "NotSupportedError" || !video.src.startsWith("blob:")) throw error;
-        URL.revokeObjectURL(video.src); // manche Browser spielen nichts aus dem Speicher, dann eben von der Adresse
-        video.src = addressOf(name);
+        goDirect();
         return video.play();
       });
     } catch (error) {
@@ -173,6 +184,11 @@ export function createCupFilm(base: string) {
     element,
     /** So viele Schritte sind schon zu sehen, 0 bis 4. */
     get shown() { return shown; },
+    /** Weit weg vom Bildschirm: nicht mitzeichnen. Statt des Films liegt dann sein Foto da, das ist beim Zurückkommen sicher noch zu sehen. */
+    rest(away: boolean): void {
+      element.style.visibility = away ? "hidden" : "";
+      if (away && !busy && shown > 0) void fadeTo(nameAt(shown), 0);
+    },
     prepare(): void {
       if (prepared) return;
       prepared = true;

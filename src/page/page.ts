@@ -59,7 +59,9 @@ export function createPage(host: Host) {
   const t = () => PAGE[language()];
   const still = () => host.calm.matches;
   const narrow = matchMedia("(max-width: 899px) and (orientation: portrait), (max-width: 620px) and (min-height: 421px)"); // wie in page.css
-  const phone = narrow.matches; // Am Handy ist der Becher ein Film in Fotoqualität, bildschirmbreit. Entschieden wird das einmal beim Laden.
+  // Am Handy ist der Becher ein Film in Fotoqualität, bildschirmbreit. Entschieden wird das einmal beim Laden. Safari nennt da manchmal noch eine
+  // Breite von 980 Pixeln, die Größe des Geräts selbst stimmt immer.
+  const phone = narrow.matches || (screen.width < 900 && innerHeight > innerWidth);
   root.classList.toggle("phone", phone);
   let width = 1;
   let height = 1;
@@ -281,7 +283,7 @@ export function createPage(host: Host) {
       column(() => t().contact, outside("", INSTAGRAM, "Instagram"), line(() => t().mail)),
       column(() => t().legal, say(button("text", () => imprint.showModal()), () => t().imprint), say(button("text", () => privacy.showModal()), () => t().privacy))),
     el("div", "sign", image(`${base}wortmarke.svg`, "Haven Coffee Club")),
-    el("div", "last", el("span", "", "© 2026 Haven Coffee Club"), say(button("text", () => go("rundgang")), () => t().back)));
+    el("div", "last", el("span", "", `© ${new Date().getFullYear()} Haven Coffee Club`), say(button("text", () => go("rundgang")), () => t().back)));
 
   function dialog(title: () => string, lines: () => [string, string][]): HTMLDialogElement {
     const list = el("dl");
@@ -320,7 +322,9 @@ export function createPage(host: Host) {
   const parts = new Map<HTMLElement, { section: HTMLElement; sticky: boolean; off: number; box: number; x: number; y: number; w: number; h: number }>();
   let scrolled = 0;
   let rowsAt: number[] = []; // Mitte jeder Zeile der Speisekarte, ab Anfang des Abschnitts
-  let orbAt = { top: 0, stick: 0, height: 0 };
+  let orbAt = { top: 0, stick: 0, height: 0, last: 0 }; // last: tiefer als bis hierhin rutscht der Becher am Handy nicht mit
+  /** Was am Handy hinter dem Becher verschwindet, mit der Oberkante seiner Schrift, ab Anfang des Abschnitts. */
+  const passers = [...menu.querySelectorAll<HTMLElement>(".group h3, .group button, .note")].map((e) => ({ e, top: 0, seen: 1 }));
   let byeAt = Infinity; // So weit unter dem Anfang der Fußzeile beginnt ihr Gruß, falls er am Ende der Seite unter der Kopfzeile läge
   let barAt = 0; // Höhe der Kopfzeile
   let free = 20; // Rand der Seite: So weit dürfen Kugeln neben Text ins Bild
@@ -338,7 +342,8 @@ export function createPage(host: Host) {
     }
     const from = places.get(menu)!.top;
     rowsAt = rows.map(({ row }) => { const r = row.getBoundingClientRect(); return r.top + r.height / 2 + y - from; });
-    orbAt = { top: orb.parentElement!.getBoundingClientRect().top + y - from, stick: Number.parseFloat(getComputedStyle(orb).top) || 0, height: orb.offsetHeight };
+    orbAt = { top: orb.parentElement!.getBoundingClientRect().top + y - from, stick: Number.parseFloat(getComputedStyle(orb).top) || 0, height: orb.offsetHeight, last: orb.parentElement!.getBoundingClientRect().bottom + y - from };
+    for (const p of passers) p.top = p.e.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(p.e).paddingTop) + y - from;
     free = Number.parseFloat(getComputedStyle(menu).paddingLeft);
     const end = foot.getBoundingClientRect();
     const greeting = bye.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(bye).paddingTop) - end.top;
@@ -453,10 +458,16 @@ export function createPage(host: Host) {
   let tint = "";
   // Kommt das Gerät nicht mit, wird gröber gerechnet. Bringt das nichts (Stromsparen erlaubt nur 30 Bilder), gilt wieder volle Schärfe.
   const pace = { sum: 0, count: 0, before: 0, tries: 0 };
-  const sharpen = (share: number) => {
+  // Die Zeichenfläche umzustellen hält die Seite kurz auf und leert sie. Deshalb erst, wenn nichts mehr scrollt, und gleich danach wird neu gezeichnet.
+  let share = 1;
+  let wish = 1;
+  let calm = 0; // so lange steht die Seite schon still, Sekunden
+  function sharpen(): void {
+    if (wish === share || calm < 0.2) return;
+    share = wish;
     fluid?.setQuality(share);
     lake?.setQuality(share);
-  };
+  }
   /** Farbe unter Kopfleiste und Becher. Nur dort setzen, wo sie gebraucht wird, und nur wenn sie sich ändert: Sonst rechnet der Browser die ganze Seite neu. */
   // Als eigene Teile und nicht als Variable für ::before: Dort zeichnet Safari den Verlauf in der alten Farbe weiter.
   host.bar.prepend(el("i", "haze"));
@@ -465,7 +476,7 @@ export function createPage(host: Host) {
     if (next !== tint) for (const e of hazes) e.style.backgroundColor = tint = next;
   };
   function watchPace(dt: number): void {
-    if (!fluid || pace.tries > 3) return;
+    if (!fluid || pace.tries > 3 || wish !== share) return;
     pace.sum += dt;
     if (++pace.count < 30) return;
     const mean = pace.sum / pace.count;
@@ -473,11 +484,12 @@ export function createPage(host: Host) {
     if (mean < 0.021) return;
     if (pace.before && mean > pace.before * 0.93) {
       pace.tries = 9;
-      return sharpen(1);
+      wish = 1;
+      return;
     }
     pace.before = mean;
     pace.tries++;
-    sharpen(0.78 ** pace.tries);
+    wish = 0.78 ** pace.tries;
   }
   let skipped = 0; // Zeit seit dem letzten Zeichnen
   let restless = 0; // so weit waren die Kugeln zuletzt noch von ihrem Platz weg, Pixel
@@ -557,6 +569,7 @@ export function createPage(host: Host) {
     const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * smoothstep(-0.03, 0.1, at(start).bottom / height - 1); // weg, bevor sich der Text darunter darüberschiebt
     const sloganShown = smoothstep(0.62, 0.95, come(visit)) * (1 - smoothstep(0.62, 0.72, visitAt));
     const words = partAt(sloganNear ? slogan : hello);
+    sharpen();
     fluid.draw(blobs, {
       time: clockwork, pool: Infinity, back,
       text: { index: Number(sloganNear), x: words.x, y: words.y, alpha: sloganNear ? sloganShown : helloShown }, lens: Math.min(26, unit() * 0.026),
@@ -594,6 +607,16 @@ export function createPage(host: Host) {
 
   let row = -1;
   let passing = 0;
+  let before = 0; // Scrollposition im Bild davor
+  /** Becher, die gerade weit weg sind, aus dem Bild nehmen. Sonst zeichnet der Browser ihre vielen Schichten auf der ganzen Seite mit. */
+  let cupsAway = "";
+  function restCups(): void {
+    const away = `${!near(pour)} ${!near(menu)}`;
+    if (away === cupsAway) return;
+    cupsAway = away;
+    (film ?? cup)!.rest(!near(pour));
+    orb.style.visibility = near(menu) ? "" : "hidden";
+  }
   function sections(): void {
     if (near(pour)) {
       const { top, height: long } = at(pour);
@@ -616,6 +639,13 @@ export function createPage(host: Host) {
         if (Math.abs(scrollY - tappedAt) >= 60) tappedAt = NaN;
         const { top } = at(menu);
         const line = Math.max(top + orbAt.top, orbAt.stick) + orbAt.height + 70;
+        // Zeilen blenden als Ganzes aus, kurz bevor sie den Becher erreichen. Sonst schnitte er mitten durch die Buchstaben.
+        const edge = Math.min(line - 70, top + orbAt.last);
+        for (const p of passers) {
+          const seen = Math.round(smoothstep(-20, 0, top + p.top - edge) * 50) / 50;
+          if (seen !== p.seen) p.e.style.opacity = seen === 1 ? "" : String(seen);
+          p.seen = seen;
+        }
         let best = 0;
         let gap = Infinity;
         rowsAt.forEach((middle, i) => {
@@ -625,7 +655,12 @@ export function createPage(host: Host) {
         // Erst wechseln, wenn die Zeile einen Moment stehen bleibt. Beim schnellen Wischen huschen sonst alle neun Getränke durch.
         passing = best === row ? passing + tickTime : 0;
         row = best;
-        if (Number.isNaN(tappedAt) && gap < 200 && (passing > 0.09 || still())) serve(rows[best]!.item);
+        // Mitten in einer schnellen Wischbewegung bleibt der Becher, wie er ist. Er wechselt, wenn sie ausläuft.
+        const slow = Math.abs(scrolled - before) < height * tickTime * 0.9;
+        if (Number.isNaN(tappedAt) && gap < 200 && ((passing > 0.09 && slow) || passing > 0.5 || still())) serve(rows[best]!.item);
+      } else for (const p of passers) if (p.seen !== 1) { // Fenster wurde breit gezogen: Becher und Liste stehen nebeneinander
+        p.seen = 1;
+        p.e.style.opacity = "";
       }
     }
     visitAt = glide(visitAt, progress(visit), 0.4);
@@ -739,9 +774,12 @@ export function createPage(host: Host) {
     /** y: Scrollposition. Sie hier selbst zu lesen, nachdem schon etwas verändert wurde, ließe den Browser alles doppelt berechnen. */
     update(dt: number, y: number): void {
       tickTime = dt;
+      before = scrolled;
       scrolled = y;
+      calm = y === before ? calm + dt : 0;
       openWindow();
       host.mark(where(), underBar(), yields());
+      restCups();
       if (lava.style.visibility === "hidden" || document.hidden) return;
       if (!still()) clockwork += dt;
       sections();

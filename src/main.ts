@@ -389,10 +389,11 @@ stage.addEventListener("pointermove", (e) => {
 for (const type of ["pointerup", "pointercancel"] as const) stage.addEventListener(type, () => { grab = null; });
 
 addEventListener("scroll", () => { if (!trip) target = readScroll(); }, { passive: true });
-addEventListener("resize", () => {
-  // Die Bühne ist in lvh bemessen, die ein- und ausfahrende Adressleiste ändert sie also nicht.
-  if (stage.clientWidth !== width || stage.clientHeight !== height) layout();
-});
+/** Die Bühne ist in lvh bemessen, die ein- und ausfahrende Adressleiste ändert sie also nicht. */
+const fit = (): void => { if (stage.clientWidth !== width || stage.clientHeight !== height) layout(); };
+addEventListener("resize", fit);
+// Safari nennt beim Laden manchmal kurz einen viel größeren Bildschirm und meldet sich danach nicht mehr. Becher und Texte lägen dann dauerhaft falsch.
+new ResizeObserver(fit).observe(stage);
 addEventListener("online", () => {
   store.revive();
   if (stations.size < SCENES.length) void loadStations(format);

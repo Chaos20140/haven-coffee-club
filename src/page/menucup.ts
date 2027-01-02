@@ -76,19 +76,29 @@ export function createMenuCup(folder: string, view = CUTOUT) {
     shown = wanted;
     if (!old || quiet) return;
     running = true;
+    rise ??= prepareRise();
+    for (const move of rise) move.play();
+  }
+  /** Der Wechsel sieht immer gleich aus. Einmal ausgerechnet, kostet er mitten im Scrollen fast nichts mehr. */
+  let rise: Animation[] | null = null;
+  function prepareRise(): Animation[] {
+    const moves: Animation[] = [];
     const frames = Math.round(SECONDS * 60);
     const steps = Array.from({ length: frames + 1 }, (_, i) => at(i / frames));
     const timing = { duration: SECONDS * 1000 };
     const lower = steps.map(({ e, turn }) => [e - SOFT / 2, turn] as const); // hier beginnt das neue weich
     const upper = steps.map(({ e, turn }) => [e + SOFT / 2, turn] as const); // bis hier reicht das alte darunter
     for (const [box, way] of [[above, upper], [below, lower]] as const) {
-      box.animate(way.map(([e, turn]) => ({ transform: outer(e, turn) })), timing);
-      box.firstElementChild!.animate(way.map(([e, turn]) => ({ transform: inner(e, turn) })), timing).onfinish = box === below ? () => {
-        running = false;
-        above.firstElementChild!.replaceChildren();
-        next(); // inzwischen ein anderes gewählt
-      } : null;
+      moves.push(box.animate(way.map(([e, turn]) => ({ transform: outer(e, turn) })), timing),
+        box.firstElementChild!.animate(way.map(([e, turn]) => ({ transform: inner(e, turn) })), timing));
     }
+    for (const move of moves) move.cancel();
+    moves.at(-1)!.onfinish = () => {
+      running = false;
+      above.firstElementChild!.replaceChildren();
+      next(); // inzwischen ein anderes gewählt
+    };
+    return moves;
   }
   let quiet = false;
 
@@ -100,7 +110,10 @@ export function createMenuCup(folder: string, view = CUTOUT) {
   });
   return {
     element,
-    prepare: (names: readonly string[]) => names.forEach((n) => void load(n).catch(() => {})),
+    prepare(names: readonly string[]): void {
+      rise ??= prepareRise();
+      names.forEach((n) => void load(n).catch(() => {}));
+    },
     /** still: ohne Bewegung wechseln. */
     show(name: string, still: boolean): void {
       quiet = still;

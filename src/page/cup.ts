@@ -319,6 +319,8 @@ export function createCup(base: string, label: HTMLElement) {
 
   return {
     element,
+    /** Weit weg vom Bildschirm: nicht mitzeichnen, es sind über 70 Schichten. */
+    rest: (away: boolean): void => void (element.style.visibility = away ? "hidden" : ""),
     get at() { return now(); },
     /** Bilder schon holen, bevor der Becher zu sehen ist. */
     prepare(): void {

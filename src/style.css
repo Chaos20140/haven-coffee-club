@@ -87,7 +87,7 @@ svg { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linecap: round; 
   inset: auto 0 0;
   margin: 0;
   padding: 56px var(--rechts) var(--unten) var(--links);
-  background: linear-gradient(180deg, rgb(30 7 8 / 0%), rgb(30 7 8 / 72%));
+  background: linear-gradient(180deg, rgb(30 7 8 / 0%), rgb(30 7 8 / 22%) 18px, rgb(30 7 8 / 52%) 36px, rgb(30 7 8 / 72%) 54px, rgb(30 7 8 / 88%)); /* hinter der Schrift schon dunkel, auch auf hellem Marmor */
   font-size: 16px;
   font-variant-numeric: tabular-nums;
   line-height: 1.4;
@@ -269,7 +269,7 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
 .words:not([data-place="here"]) { pointer-events: none; }
 
 [data-format="hoch"] .counter::before {
-  background: linear-gradient(180deg, rgb(30 7 8 / 92%) 0%, rgb(30 7 8 / 84%) 16%, rgb(30 7 8 / 45%) 26%, rgb(30 7 8 / 0%) 38%, rgb(30 7 8 / 0%) 50%, rgb(30 7 8 / 55%) 58%, rgb(30 7 8 / 92%) 68%);
+  background: linear-gradient(180deg, rgb(30 7 8 / 92%) 0%, rgb(30 7 8 / 88%) 18%, rgb(30 7 8 / 76%) 27%, rgb(30 7 8 / 34%) 33%, rgb(30 7 8 / 0%) 41%, rgb(30 7 8 / 0%) 50%, rgb(30 7 8 / 55%) 58%, rgb(30 7 8 / 92%) 68%);
 }
 [data-format="hoch"] .cup { left: 50%; height: calc(var(--bild-h) * 0.335); bottom: calc(100% - var(--bild-y) - var(--bild-h) * 0.62); }
 [data-format="hoch"] .words {
@@ -279,7 +279,7 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
   padding: 26px 0 0;
   padding-bottom: calc(var(--rand) + 100lvh - 100svh + env(safe-area-inset-bottom));
 }
-[data-format="hoch"] .words h2 { font-size: clamp(30px, 9.4vw, 72px); }
+[data-format="hoch"] .words h2 { font-size: min(7.3vw, 72px); white-space: nowrap; } /* „Black Sesame Latte“ muss in eine Zeile passen, sonst rutscht der Satz darunter an den Becher */
 [data-format="hoch"] .count { margin-bottom: 6px !important; }
 [data-format="hoch"] .taste { margin-top: 6px !important; }
 [data-format="hoch"] .details { align-items: stretch; gap: 12px; }
