@@ -43,7 +43,7 @@ type Host = {
   /** Zum Anfang der Fahrt. */
   toStart(): void;
   drink: DrinkId;
-  mark(id: PageId | "", reading: boolean): void;
+  mark(id: PageId | "", reading: boolean, away: boolean): void;
   /** Die Kopfzeile, sie blendet Text in der Farbe des Grunds aus. */
   bar: HTMLElement;
 };
@@ -99,6 +99,16 @@ export function createPage(host: Host) {
     pick(DRINKS[next]!.id);
     choices[next]!.focus();
   });
+  // Rutscht der Finger beim Tippen etwas, macht der Browser daraus ein Scrollen und der Knopf bekommt nichts mit. Kurze Tipper zählen trotzdem.
+  let tap = { at: -Infinity, y: 0, x: 0, button: null as HTMLButtonElement | null };
+  choice.addEventListener("touchstart", (e) => {
+    const { clientX: x, clientY: y } = e.changedTouches[0]!;
+    tap = { at: e.timeStamp, x, y, button: (e.target as Element).closest("button") };
+  }, { passive: true });
+  choice.addEventListener("touchend", (e) => {
+    const { clientX: x, clientY: y } = e.changedTouches[0]!;
+    if (tap.button && e.timeStamp - tap.at < 350 && Math.hypot(x - tap.x, y - tap.y) < 32) pick(tap.button.value as DrinkId);
+  }, { passive: true });
   const ask = say(el("h2"), () => t().ask);
   const pour = el("section", "", film
     ? el("div", "hold", el("div", "glass", cupBox), ask, el("div", "told", step, choice)) // die Auswahl liegt unten, in Reichweite des Daumens
@@ -259,9 +269,10 @@ export function createPage(host: Host) {
   const column = (title: () => string, ...lines: Node[]) => el("div", "", say(el("h3"), title), el("ul", "", ...lines.map((n) => el("li", "", n))));
   const lakeCanvas = el("canvas", "lake");
   lakeCanvas.setAttribute("aria-hidden", "true");
+  const bye = say(el("p", "bye"), () => t().bye);
   const foot = el("footer", "",
     lakeCanvas,
-    say(el("p", "bye"), () => t().bye),
+    bye,
     el("div", "columns",
       column(() => t().nav.visit, line(() => t().address),
         ...(OPENED ? weekOf(HOURS).map(([a, b, h]) => line(() => `${a === b ? t().days[a]! : t().fromTo(t().days[a]!, t().days[b]!)}, ${t().hours(...h)}`)) : [line(() => t().opening), line(() => t().hoursFollow)]),
@@ -310,6 +321,8 @@ export function createPage(host: Host) {
   let scrolled = 0;
   let rowsAt: number[] = []; // Mitte jeder Zeile der Speisekarte, ab Anfang des Abschnitts
   let orbAt = { top: 0, stick: 0, height: 0 };
+  let byeAt = Infinity; // So weit unter dem Anfang der Fußzeile beginnt ihr Gruß, falls er am Ende der Seite unter der Kopfzeile läge
+  let barAt = 0; // Höhe der Kopfzeile
   let free = 20; // Rand der Seite: So weit dürfen Kugeln neben Text ins Bild
   function measure(): void {
     const y = scrollY;
@@ -327,6 +340,10 @@ export function createPage(host: Host) {
     rowsAt = rows.map(({ row }) => { const r = row.getBoundingClientRect(); return r.top + r.height / 2 + y - from; });
     orbAt = { top: orb.parentElement!.getBoundingClientRect().top + y - from, stick: Number.parseFloat(getComputedStyle(orb).top) || 0, height: orb.offsetHeight };
     free = Number.parseFloat(getComputedStyle(menu).paddingLeft);
+    const end = foot.getBoundingClientRect();
+    const greeting = bye.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(bye).paddingTop) - end.top;
+    barAt = host.bar.offsetHeight;
+    byeAt = height - end.height + greeting < barAt ? greeting : Infinity;
   }
   /** Lage eines Abschnitts im Fenster. */
   const at = (box: HTMLElement) => {
@@ -537,7 +554,7 @@ export function createPage(host: Host) {
     }
     settled = true;
     const sloganNear = v.top < height && !still();
-    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * (1 - smoothstep(0, phone ? 0.07 : 0.34, left(start)));
+    const helloShown = still() ? 0 : smoothstep(0.62, 0.95, seenOpen) * smoothstep(-0.03, 0.1, at(start).bottom / height - 1); // weg, bevor sich der Text darunter darüberschiebt
     const sloganShown = smoothstep(0.62, 0.95, come(visit)) * (1 - smoothstep(0.62, 0.72, visitAt));
     const words = partAt(sloganNear ? slogan : hello);
     fluid.draw(blobs, {
@@ -650,10 +667,15 @@ export function createPage(host: Host) {
     return r.top < 40 && r.bottom > 90;
   });
 
+  /** Am Ende der Seite macht die Kopfzeile Platz, wenn die Fußzeile sonst nicht ganz zu sehen wäre. */
+  const yields = () => at(foot).top + byeAt < barAt;
+
   const topOf = (id: PageId): number => {
     if (id === "rundgang") return 0;
     const box = { karte: menu, besuch: visit, bewertungen: reviews }[id];
     const r = box.getBoundingClientRect();
+    // Am Handy beginnt der Abschnitt knapp über der Überschrift, sie soll frei unter der Kopfzeile stehen
+    if (phone && id === "karte") return scrollY + box.querySelector("h2")!.getBoundingClientRect().top - barAt - 14;
     return scrollY + r.top + (id === "besuch" && !still() ? (r.height - height) * 0.86 : 0);
   };
 
@@ -719,7 +741,7 @@ export function createPage(host: Host) {
       tickTime = dt;
       scrolled = y;
       openWindow();
-      host.mark(where(), underBar());
+      host.mark(where(), underBar(), yields());
       if (lava.style.visibility === "hidden" || document.hidden) return;
       if (!still()) clockwork += dt;
       sections();

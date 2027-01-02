@@ -17,7 +17,8 @@
 
 /* ---- Kopfzeile: eine Leiste in Milchkaffee, auf Holz und auf Creme gleich gut zu sehen ---- */
 #header, #page, dialog { font-family: "Familjen Grotesk", system-ui, sans-serif; color: var(--espresso); }
-#header { position: fixed; inset: 0 0 auto; z-index: 4; height: var(--kopf); padding: env(safe-area-inset-top) var(--rechts) 0 var(--links); pointer-events: none; }
+#header { position: fixed; inset: 0 0 auto; z-index: 4; height: var(--kopf); padding: env(safe-area-inset-top) var(--rechts) 0 var(--links); pointer-events: none; transition: translate 420ms var(--sanft); }
+#header.away:not(.unfolded, :focus-within) { translate: 0 -112%; }
 /* Wo Text unter der Leiste durchläuft, blendet er vorher aus */
 .haze { position: absolute; background-color: #fbeace; } /* bekommt laufend die Farbe des Grunds, siehe colour in page.ts */
 #header .haze { inset: 0 0 -26px; mask-image: linear-gradient(#000 62%, transparent); opacity: 0; transition: opacity 300ms; }
@@ -139,7 +140,7 @@
 .group button[aria-current] .name { translate: 34px 0; } /* nur verschieben: Ein Einzug würde die Karte bei jedem Schritt neu umbrechen */
 .group button[aria-current]::before { scale: 1; }
 @media (hover: hover) { #page .group button:hover { background: none; } }
-.orb { position: sticky; top: calc(var(--kopf) + 5vh); display: flex; justify-content: flex-start; }
+.orb { position: sticky; top: calc(var(--kopf) + 5vh); display: flex; justify-content: flex-start; pointer-events: none; } /* die Ausschnitte des Bechers reichen unsichtbar weit nach oben, in Safari bis über die Getränkewahl */
 .orb .haze { display: none; }
 .mug { position: relative; height: min(66vh, 40vw); aspect-ratio: 540 / 591; margin-left: -4%; }
 /* Zwei Ausschnitte mit gemeinsamer Kante, siehe menucup.ts. Im Stillstand liegt sie über dem Becher, dann ist nur das neue Getränk zu sehen. */
@@ -218,6 +219,15 @@
 #page footer :focus-visible { outline-color: var(--latte); }
 .sign img { display: block; width: 100%; height: auto; }
 .last { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 24px; margin-top: 26px; font-size: 17px; }
+@media (orientation: landscape) { /* am Laptop ist das Fenster niedrig, die ganze Fußzeile soll trotzdem unter die Kopfzeile passen */
+  #page footer { padding-bottom: clamp(22px, 10vh - 44px, 44px); }
+  .columns { margin-block: clamp(26px, 14vh - 66px, 90px); }
+  #page .last { margin-top: clamp(12px, 5vh - 18px, 26px); }
+}
+@media (orientation: landscape) and (max-height: 720px) and (min-width: 900px) {
+  .columns li, #page footer :is(a, .text) { min-height: 34px; }
+  .sign img { width: min(100%, 153vh); }
+}
 
 /* Impressum und Datenschutz */
 dialog { width: min(680px, 100% - 32px); max-height: min(86vh, 860px); padding: clamp(26px, 5vw, 52px); border: 0; border-radius: 38px; background: var(--sahne); font-size: 18px; line-height: 1.45; color-scheme: light; scrollbar-color: var(--latte) transparent; }
@@ -238,6 +248,55 @@ dialog dd { margin: 0; }
   .step::before { width: 34px; }
   .tags li { font-size: 17px; padding-left: 40px; }
   .tags li::before { width: 26px; }
+}
+
+/* Große Bildschirme wie iMac und Studio Display: Alles wächst mit, sonst wäre die Schrift dort winzig. Der Rundgang davor steht in style.css. */
+@media (min-width: 1900px) and (min-height: 940px) {
+  .panel { height: calc(var(--leiste) - 26px); padding: 0 9px 0 34px; }
+  .home img { height: 27px; }
+  #header nav a { min-height: 56px; padding: 0 21px; font-size: 23px; }
+  .languages button { min-width: 50px; min-height: 56px; font-size: 22px; }
+  .follow { min-height: 66px; padding: 0 34px; font-size: 23px; }
+  #page { font-size: clamp(23px, 1.05vw, 28px); }
+  #page h2 { font-size: clamp(128px, 6.9vw, 190px); }
+  #page h3 { font-size: 30px; }
+  .note { font-size: 21px; }
+  #page .pill, dialog .pill { min-height: 74px; padding: 0 40px; font-size: 25px; }
+  #page #start h2 { font-size: min(14.2vw, 27vh, 360px); }
+  #page .intro p { padding: 20px 32px; border-radius: 34px; font-size: 32px; }
+  .choice { gap: 11px; }
+  .choice button { min-height: 66px; padding: 0 30px; font-size: 24px; }
+  .step { width: 290px; padding-left: 84px; }
+  .step::before { width: 66px; font-size: 37px; }
+  .step strong { font-size: 37px; }
+  .step span { font-size: 23px; }
+  .group button { padding: 20px 0; }
+  .group .name { padding-right: 44px; font-size: clamp(46px, 2.4vw, 62px); }
+  .group .price { font-size: 32px; }
+  .group .what { font-size: 24px; }
+  .group button::before { top: calc(20px + clamp(46px, 2.4vw, 62px) * 0.55); width: 21px; height: 21px; margin-top: -10px; }
+  .group button[aria-current] .name { translate: 44px 0; }
+  .tags li { padding-left: 74px; font-size: 24px; }
+  .tags li::before { width: 54px; }
+  #page #besuch h2 { font-size: min(17.2vw, 38vh, 460px); }
+  .pin { width: 98px; height: 98px; margin: -49px; }
+  .pin img { height: 48px; }
+  #page .credit { font-size: 16px; }
+  .card { gap: 21px; width: 570px; padding: 40px 42px; border-radius: 44px; }
+  #page .card h3 { font-size: 40px; }
+  .card :is(p, dl) { font-size: 22px; }
+  .clock { padding-left: 28px !important; }
+  .card .note { font-size: 18px; }
+  #page .card .pill { min-height: 64px; padding: 0 28px; font-size: 22px; }
+  .verdict { font-size: 33px; }
+  .voices li { gap: 28px; padding: 40px 42px; border-radius: 48px 48px 48px 10px; }
+  .voices p { font-size: clamp(25px, 1.25vw, 33px); }
+  .who { grid-template-columns: 60px 1fr; font-size: 22px; }
+  .who i { width: 60px; height: 60px; }
+  #page .bye { font-size: clamp(92px, 4.8vw, 124px); }
+  .last { font-size: 22px; }
+  dialog { width: 860px; padding: 64px; font-size: 23px; }
+  dialog h2 { font-size: 72px; }
 }
 
 /* Tablet hochkant und Handy */
@@ -420,7 +479,7 @@ dialog dd { margin: 0; }
 
 .phone #bewertungen { padding-block: 100px 20px; }
 .phone #bewertungen .head { margin-bottom: 40px; }
-.phone .voices { display: flex; gap: 12px; margin-inline: calc(-1 * var(--luft)); padding: 0 var(--luft); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: var(--luft); scrollbar-width: none; overscroll-behavior-x: contain; }
+#page.phone .voices { display: flex; gap: 12px; margin-inline: calc(-1 * var(--luft)); padding: 0 var(--luft); overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: var(--luft); scrollbar-width: none; overscroll-behavior-x: contain; }
 .phone .voices::-webkit-scrollbar { display: none; }
 .phone .voices li { flex: 0 0 min(82%, 420px); scroll-snap-align: start; }
 @media (max-width: 760px) { .phone .columns > :first-child { grid-column: auto; } .phone .columns { gap: 34px 20px; } }

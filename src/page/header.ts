@@ -70,9 +70,10 @@ export function createHeader(header: HTMLElement, base: string, go: (to: PageId)
   return {
     /** Der Strich in der Leiste (nur am Handy): wie weit man im Laden schon ist, 0 bis 1. */
     walk(share: number): void { walked.style.transform = `translateX(${(share * 100 - 100).toFixed(1)}%)`; },
-    /** Welcher Abschnitt gerade zu sehen ist, und ob unter der Leiste Text durchläuft. */
-    mark(id: PageId | "", reading: boolean): void {
+    /** Welcher Abschnitt gerade zu sehen ist, ob unter der Leiste Text durchläuft und ob sie Platz machen soll. */
+    mark(id: PageId | "", reading: boolean, away: boolean): void {
       header.classList.toggle("reading", reading);
+      header.classList.toggle("away", away);
       if (id === current) return;
       current = id;
       links.forEach((a, i) => {

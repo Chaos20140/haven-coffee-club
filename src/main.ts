@@ -82,7 +82,7 @@ const page = createPage({
   toStart: () => jump(0),
   drink: overlays.drink,
   bar: $("header"),
-  mark: (id, reading) => head.mark(id, reading),
+  mark: (id, reading, away) => head.mark(id, reading, away),
 });
 const head = createHeader($("header"), base, page.go, (language) => {
   const back = page.anchor(); // andere Texte sind anders lang, der Abschnitt soll trotzdem stehen bleiben

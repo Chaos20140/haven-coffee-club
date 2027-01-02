@@ -52,7 +52,7 @@ void main(){
   vec4 s=texture(uShape,at);vec2 k=texture(uLook,at).xy;
   float inside=smoothstep(.75,-.75,s.x*uScale),edge=1.-k.x;
   vec2 g=s.yz/max(length(s.yz),.35);
-  if(s.x<=0.)bend=g*edge*edge*uLens;
+  if(s.x<=0.)bend=g*edge*(1.-edge)*uLens; // am Rand der Kugel null, sonst wäre dort jeder Buchstabe zerschnitten
   float m=0.;
   if(uTextAlpha>0.){vec2 q=(p-bend-uTextBox.xy)/uTextBox.zw;if(q.x>0.&&q.x<1.&&q.y>0.&&q.y<1.)m=texture(uText,q).a*uTextAlpha;}
   vec3 c=vec3(0);
@@ -69,7 +69,7 @@ void main(){
     vec3 ball=ramp(tone+(dot(n,L)*.5+.5-.766)*mix(.52,.34,tone));
     ball+=vec3(1.,.9,.74)*(pow(shine,90.)*.5+pow(shine,14.)*.1)*edge;
     ball+=vec3(.62,.27,.09)*max(dot(n,vec3(.35,.86,.1)),0.)*edge*edge*mix(.5,.12,tone);
-    c=mix(c,mix(ball,CREAM,m),inside);
+    c=mix(c,mix(ball,mix(CREAM,C0,smoothstep(.56,.64,tone)),m),inside); // auf hellen Kugeln dunkle Schrift
   }
   c+=(fract(sin(dot(gl_FragCoord.xy,vec2(12.9898,78.233)))*43758.5453)-.5)/255.;
   color=vec4(c,mix(veil,1.,inside));

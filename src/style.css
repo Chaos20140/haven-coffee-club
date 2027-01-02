@@ -312,6 +312,31 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
   .small { font-size: 16px; }
 }
 
+/* Große Bildschirme wie iMac und Studio Display, siehe auch page.css */
+@media (min-width: 1900px) and (min-height: 940px) {
+  :root { --rand: 32px; --leiste: 116px; }
+  .rail button { min-height: 56px; padding-right: 46px; font-size: 20px; }
+  .rail ol::before, .rail .line { right: 18px; top: 28px; bottom: 28px; }
+  .rail button::after { width: 12px; height: 12px; }
+  #hint { font-size: 22px; }
+  .enter { width: 70px; height: 70px; margin-left: -35px; }
+  .enter svg { width: 32px; height: 32px; }
+  .bar { width: 480px; height: 5px; }
+  .percent, button.skip { font-size: 20px; }
+  button.skip { min-height: 56px; padding: 0 22px; }
+  button.main, a.main { min-height: 58px; padding: 0 30px; font-size: 21px; }
+  .words { width: min(44%, 800px); gap: 38px; }
+  .words h2 { font-size: clamp(88px, 4.8vw, 124px); }
+  .count { font-size: 21px; }
+  .taste { font-size: 31px; }
+  .words dl { font-size: 23px; }
+  .words dl div { grid-template-columns: 148px 1fr; }
+  .small { font-size: 18px; }
+  .board button { font-size: clamp(14px, 6.4cqw, 48px); }
+  .board p { font-size: clamp(13px, 5cqw, 32px); }
+  .through { font-size: clamp(17px, 5.4cqw, 34px); }
+}
+
 @media (max-width: 760px) { .rail { display: none; } }
 
 /* Handy hochkant */
@@ -322,6 +347,11 @@ button.quiet { border: 1px solid rgb(253 233 173 / 60%); }
   .taste { font-size: 16px; }
   .small { font-size: 13px; max-width: none; }
   .count { font-size: 14px; }
+}
+
+/* Kleine Handys und sichtbare Adressleiste: Der Deckel stieße sonst an die Zeile unter dem Namen. */
+@media (max-height: 720px) and (orientation: portrait) {
+  [data-format="hoch"] .cup { height: calc(var(--bild-h) * 0.305); bottom: calc(100% - var(--bild-y) - var(--bild-h) * 0.617); }
 }
 
 /* Sehr kleine Handys: Becher kleiner, damit Name und Zutaten Platz haben. */
